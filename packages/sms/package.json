@@ -1,0 +1,16 @@
+{
+  "name": "@wedding/sms",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "libphonenumber-js": "^1.13.19",
+    "twilio": "^6.4.1"
+  }
+}

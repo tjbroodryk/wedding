@@ -1,0 +1,25 @@
+{
+  "name": "wedding",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev": "bun run db:up && bun run db:migrate && turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test",
+    "lint": "bun lint",
+    "fmt": "bun fmt",
+    "db:up": "docker compose up -d --wait",
+    "db:down": "docker compose down",
+    "db:generate": "bun run --cwd packages/db generate",
+    "db:migrate": "bun run --cwd packages/db migrate",
+    "admin:create": "bun run --cwd apps/web admin:create"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.5.0",
+    "turbo": "^2.11.17",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@wedding/db",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./schema": "./src/schema.ts"
+  },
+  "scripts": {
+    "generate": "bunx --bun drizzle-kit generate",
+    "migrate": "bun --env-file=../../.env src/migrate.ts",
+    "typecheck": "bun check"
+  },
+  "dependencies": {
+    "drizzle-orm": "^0.45.4"
+  },
+  "devDependencies": {
+    "drizzle-kit": "^0.31.11"
+  }
+}
