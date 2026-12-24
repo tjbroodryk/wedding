@@ -5,30 +5,40 @@ import { WrittenText } from "./written-text";
 
 /**
  * Places to stay, from text with an empty line between each one. A line starting with # begins a
- * group that opens and closes, and holds the places below it. Only one group is open at a time, and
- * it scrolls if there isn't room, so the section around it never grows.
+ * group that opens and closes, and holds the places below it. Beside the photos only one group is
+ * open at a time, and it scrolls if there isn't room, so the section around it never grows. On a
+ * phone the groups open to their full height and the section grows with them.
  */
 export function Places({ children }: { children: string }) {
-  const [open, setOpen] = useState<number | null>(null);
+  const [open, setOpen] = useState<readonly number[]>([]);
   const id = useId();
+
+  function toggle(index: number) {
+    const others = open.filter((other) => other !== index);
+    if (others.length < open.length) return setOpen(others);
+    // Closing a group above on a phone would pull this one off the screen.
+    const isPhone = !matchMedia("(min-width: 48rem)").matches;
+    setOpen(isPhone ? [...others, index] : [index]);
+  }
+
   const [ungrouped, ...groups] = children.split(/^#+[ \t]*/m);
   return (
     <div className="flex min-h-0 flex-col text-lg leading-snug lg:text-xl lg:leading-snug">
       <PlaceList text={ungrouped!} />
       {groups.map((group, index) => {
         const [title, ...places] = group.split("\n");
-        const isOpen = open === index;
+        const isOpen = open.includes(index);
         return (
           <div
             key={index}
-            className={`flex flex-col border-b border-gold first:border-t ${isOpen ? "min-h-52" : "shrink-0"}`}
+            className={`flex flex-col border-b border-gold first:border-t ${isOpen ? "md:min-h-52" : "shrink-0"}`}
           >
             <h3 className="shrink-0 text-2xl font-semibold">
               <button
                 type="button"
                 aria-expanded={isOpen}
                 aria-controls={`${id}-${index}`}
-                onClick={() => setOpen(isOpen ? null : index)}
+                onClick={() => toggle(index)}
                 className="flex w-full cursor-pointer items-center justify-between gap-4 py-3 text-left hover:text-burgundy"
               >
                 {title}
@@ -53,7 +63,7 @@ export function Places({ children }: { children: string }) {
                 // Leaves scrolling over the list to the browser, not the page's smooth scrolling. Lenis
                 // also stops it carrying on to the page at the end of the list, so that's undone.
                 data-lenis-prevent={isOpen || undefined}
-                className="min-h-0 overflow-x-hidden overflow-y-auto overscroll-auto! mask-b-from-[calc(100%-1.5rem)]"
+                className="min-h-0 overflow-hidden overscroll-auto! md:overflow-y-auto md:mask-b-from-[calc(100%-1.5rem)]"
               >
                 <div className="pb-6 pt-2">
                   <PlaceList text={places.join("\n")} />

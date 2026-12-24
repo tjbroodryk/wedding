@@ -1,5 +1,6 @@
 import Image from "next/image";
 import branch from "@/assets/branch.webp";
+import oakFrame from "@/assets/oak-frame.webp";
 import type { Photo } from "@/photos";
 import { PhotoCarousel } from "./photo-carousel";
 import { SectionHeading } from "./section-heading";
@@ -10,8 +11,8 @@ type Props = {
   /** Which side the photos go, on screens wide enough for two. */
   photoSide: "left" | "right";
   /**
-   * Keeps the section the height of the card and its title at the top, for words that open, close
-   * and scroll on their own.
+   * For words that open and close. Keeps the title at the top and, beside the photos, the section
+   * the height of the card, so the words scroll on their own. On a phone the section grows.
    */
   fixedHeight?: boolean;
   /** Something small for the bottom left corner. The words keep clear of it. */
@@ -32,12 +33,22 @@ export function InfoPanel({
   return (
     <section
       aria-label={title}
-      className={`grid grid-cols-1 md:grid-rows-1 ${fixedHeight ? "h-(--card-height) min-h-0 grid-rows-[16svh_minmax(0,1fr)]" : "grid-rows-[38svh_1fr]"} ${onLeft ? "md:grid-cols-[3fr_2fr]" : "md:grid-cols-[2fr_3fr]"}`}
+      className={`grid grid-cols-1 grid-rows-[38svh_1fr] md:grid-rows-1 ${fixedHeight ? "md:h-(--card-height)" : ""} ${onLeft ? "md:grid-cols-[3fr_2fr]" : "md:grid-cols-[2fr_3fr]"}`}
     >
       <div className={`relative ${onLeft ? "" : "md:order-last"}`}>
         {/* The info card slides this down beside words that are taller than the card. */}
-        <div data-keep-in-view className="relative h-full md:h-(--card-height)">
-          <PhotoCarousel label={title} photos={photos} />
+        <div data-keep-in-view className="h-full p-3 pb-0 md:h-(--card-height) md:p-7">
+          {/* The corners stay as they are, and the sides stretch to fit. */}
+          <div
+            className="relative size-full border-[0.6rem] bg-paper shadow-[0_0.4rem_1.2rem_rgb(64_36_45/0.35)] md:border-[1.35rem]"
+            style={{ borderImage: `url(${oakFrame.src}) 60 stretch` }}
+          >
+            <div className="absolute inset-1 md:inset-3">
+              <PhotoCarousel label={title} photos={photos} />
+            </div>
+            {/* The frame's shadow on the mount and photo. */}
+            <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0.2rem_0.6rem_rgb(64_36_45/0.4)]" />
+          </div>
         </div>
       </div>
       <div
