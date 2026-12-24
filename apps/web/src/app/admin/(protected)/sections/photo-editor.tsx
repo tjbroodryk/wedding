@@ -6,6 +6,7 @@ import type { EditablePhoto, PhotoSection } from "@/photos";
 import type { FormState } from "../actions";
 import { deletePhoto, editPhoto, reorderPhotos, uploadPhoto } from "./actions";
 import { shrinkPhoto } from "./shrink-photo";
+import { TextButton } from "./text-button";
 
 type Props = { section: PhotoSection; photos: readonly EditablePhoto[] };
 type Run = (work: () => Promise<FormState>) => void;
@@ -68,7 +69,6 @@ export function PhotoEditor({ section, photos }: Props) {
             <li key={photo.id}>
               <PhotoRow
                 photo={photo}
-                section={section}
                 label={`photo ${index + 1}`}
                 busy={busy}
                 run={run}
@@ -111,7 +111,6 @@ export function PhotoEditor({ section, photos }: Props) {
 
 type RowProps = {
   photo: EditablePhoto;
-  section: PhotoSection;
   label: string;
   busy: boolean;
   run: Run;
@@ -119,7 +118,7 @@ type RowProps = {
   onLater?: () => void;
 };
 
-function PhotoRow({ photo, section, label, busy, run, onEarlier, onLater }: RowProps) {
+function PhotoRow({ photo, label, busy, run, onEarlier, onLater }: RowProps) {
   const [focus, setFocus] = useState({ x: photo.focusX, y: photo.focusY });
   const objectPosition = `${focus.x}% ${focus.y}%`;
 
@@ -171,18 +170,8 @@ function PhotoRow({ photo, section, label, busy, run, onEarlier, onLater }: RowP
             style={{ left: `${focus.x}%`, top: `${focus.y}%` }}
           />
         </button>
-        <Preview
-          name="Computer"
-          url={photo.url}
-          position={objectPosition}
-          shape={section === "venue" ? "aspect-square" : "aspect-[4/3]"}
-        />
-        <Preview
-          name="Phone"
-          url={photo.url}
-          position={objectPosition}
-          shape={section === "venue" ? "aspect-[8/7]" : "aspect-[2/1]"}
-        />
+        <Preview name="Computer" url={photo.url} position={objectPosition} shape="aspect-square" />
+        <Preview name="Phone" url={photo.url} position={objectPosition} shape="aspect-[8/7]" />
       </div>
       <label className="grid w-full max-w-xl gap-1 font-medium">
         Description, for guests who can&apos;t see it
@@ -239,27 +228,6 @@ function Preview({ name, url, position, shape }: PreviewProps) {
       </div>
       <figcaption className="mt-1">{name}</figcaption>
     </figure>
-  );
-}
-
-type TextButtonProps = {
-  label: string;
-  disabled: boolean;
-  onClick?: () => void;
-  children: string;
-};
-
-function TextButton({ label, disabled, onClick, children }: TextButtonProps) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="cursor-pointer underline disabled:cursor-default disabled:no-underline disabled:opacity-50"
-    >
-      {children}
-    </button>
   );
 }
 

@@ -10,9 +10,14 @@ export type Photo = {
   alt: string;
   /** The part to keep in view when it's cropped, across then down. */
   focus: string;
+  /** A tiny copy to show blurred while the photo loads. */
+  blur: string | null;
 };
 
 /** A photo as the admin portal sees it. */
-export type EditablePhoto = Pick<typeof photos.$inferSelect, "id" | "alt" | "focusX" | "focusY"> & {
+export type EditablePhoto = Pick<
+  typeof photos.$inferSelect,
+  "id" | "alt" | "focusX" | "focusY" | "blur"
+> & {
   url: string;
 };

@@ -74,3 +74,7 @@ All of it is switched off or toned down for visitors who prefer reduced motion.
 ## Hosting
 
 The server uses `Bun.sql`, so the host must run Next.js on the Bun runtime, not Node.
+
+To speed up photos for guests far from the server, put a CDN such as Cloudflare in front of the site and
+let it cache `/_next/image` and `/_next/static`, with the query string as part of the cache key and
+separate copies for each `Accept` header. Don't cache pages, since each guest sees their own.

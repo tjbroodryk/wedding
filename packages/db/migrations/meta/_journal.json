@@ -57,6 +57,34 @@
       "when": 1798122872033,
       "tag": "0007_conscious_exiles",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798123304470,
+      "tag": "0008_parallel_toxin",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798124905768,
+      "tag": "0009_thankful_rogue",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1798124906045,
+      "tag": "0010_tearful_leopardon",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798125524406,
+      "tag": "0011_shiny_namor",
+      "breakpoints": true
     }
   ]
 }

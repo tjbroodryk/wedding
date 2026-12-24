@@ -10,6 +10,7 @@ type Props = { label: string; photos: readonly Photo[] };
 export function PhotoCarousel({ label, photos }: Props) {
   const track = useRef<HTMLDivElement>(null);
   const [current, setCurrent] = useState(0);
+  const [firstLoaded, setFirstLoaded] = useState(false);
 
   function show(index: number) {
     const element = track.current;
@@ -30,15 +31,13 @@ export function PhotoCarousel({ label, photos }: Props) {
         }
         className="flex h-full snap-x snap-mandatory overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
       >
-        {photos.map(({ image, alt, focus }, index) => (
+        {photos.map((photo, index) => (
           <div key={index} className="relative h-full w-full shrink-0 snap-center snap-always">
-            <Image
-              src={image}
-              alt={alt}
-              fill
-              sizes="(min-width: 48rem) 44rem, 100vw"
-              className="object-cover"
-              style={{ objectPosition: focus }}
+            {/* Every section's first photo loads ahead of time, then the rest of its photos. */}
+            <LoadingPhoto
+              photo={photo}
+              eager={index === 0 || firstLoaded}
+              onLoad={index === 0 ? () => setFirstLoaded(true) : undefined}
             />
           </div>
         ))}
@@ -59,6 +58,41 @@ export function PhotoCarousel({ label, photos }: Props) {
           ))}
         </div>
       )}
+    </div>
+  );
+}
+
+type LoadingPhotoProps = { photo: Photo; eager: boolean; onLoad?: () => void };
+
+/** A blurred copy that comes with the page, until the photo itself fades in over it. */
+function LoadingPhoto({ photo: { image, alt, focus, blur }, eager, onLoad }: LoadingPhotoProps) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="absolute inset-0 overflow-clip bg-sage">
+      {blur && (
+        // Already in the page and tiny, so there's nothing for next/image to do.
+        <img
+          src={blur}
+          alt=""
+          className="absolute inset-0 size-full scale-110 object-cover blur-lg"
+          style={{ objectPosition: focus }}
+        />
+      )}
+      <Image
+        src={image}
+        alt={alt}
+        fill
+        sizes="(min-width: 48rem) 44rem, 100vw"
+        loading={eager ? "eager" : "lazy"}
+        // Behind the envelope in the queue, since that's what guests see first.
+        fetchPriority="low"
+        onLoad={() => {
+          setLoaded(true);
+          onLoad?.();
+        }}
+        className={`object-cover transition-opacity duration-500 motion-reduce:transition-none ${loaded ? "" : "opacity-0"}`}
+        style={{ objectPosition: focus }}
+      />
     </div>
   );
 }

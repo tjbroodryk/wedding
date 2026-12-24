@@ -58,8 +58,8 @@ export function PetalButton() {
     <motion.button
       type="button"
       onClick={throwPetals}
-      whileHover={{ scale: 1.08, rotate: -3 }}
-      whileTap={{ scale: 0.85, rotate: 4 }}
+      whileHover={{ scale: 1.04 }}
+      whileTap={{ scale: 0.96 }}
       transition={{ type: "spring", stiffness: 400, damping: 10 }}
       className="bg-burgundy px-10 py-5 font-display text-2xl font-medium uppercase tracking-[0.14em] text-paper outline outline-gold/70 -outline-offset-8 sm:text-3xl"
     >

@@ -60,20 +60,42 @@ export async function saveGuests(edits: unknown): Promise<FormState> {
 const optionalText = z
   .string()
   .trim()
-  .max(2000)
+  .max(10_000)
   .transform((value) => value || null);
+
+const what3words = optionalText.transform((value, ctx) => {
+  if (!value) return null;
+  const words = value.replace(/^\/+/, "").toLowerCase();
+  if (!/^\p{L}+\.\p{L}+\.\p{L}+$/u.test(words)) {
+    ctx.addIssue({ code: "custom", message: "what3words should look like filled.count.soap" });
+    return z.NEVER;
+  }
+  return words;
+});
 
 const detailsInput = z.object({
   weddingDate: z.union([z.iso.date(), z.literal("").transform(() => null)]),
   venueName: optionalText,
   venueAddress: optionalText,
+  venueEmail: optionalText.pipe(z.email("That email doesn't look right").nullable()),
+  venuePhone: optionalText,
+  venueWhat3words: what3words,
+  venueMapUrl: optionalText.pipe(
+    z.url({ protocol: /^https$/, error: "The map link should start with https://" }).nullable(),
+  ),
   arrivalTime: optionalText,
   schedule: optionalText,
   travel: optionalText,
   stay: optionalText,
-  dressCode: optionalText,
   gifts: optionalText,
-  questions: optionalText,
+  faqs: z
+    .array(
+      z.object({
+        question: z.string().trim().min(1, "Every answer needs a question").max(300),
+        answer: z.string().trim().max(10_000),
+      }),
+    )
+    .max(100),
 });
 
 /** Saves only the fields it's given, so one section can't blank another. */

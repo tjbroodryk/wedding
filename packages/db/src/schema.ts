@@ -4,6 +4,7 @@ import {
   date,
   index,
   integer,
+  jsonb,
   pgEnum,
   pgTable,
   primaryKey,
@@ -139,20 +140,27 @@ export const placeSettings = pgTable(
   (table) => [primaryKey({ columns: [table.guestId, table.partnerName] })],
 );
 
+export type Faq = { question: string; answer: string };
+
 /** A single row, edited in the admin portal. Anything null shows as "to be confirmed". */
 export const weddingDetails = pgTable("wedding_details", {
   id: integer("id").primaryKey().default(1),
   weddingDate: date("wedding_date", { mode: "string" }),
   venueName: text("venue_name"),
   venueAddress: text("venue_address"),
+  venueEmail: text("venue_email"),
+  venuePhone: text("venue_phone"),
+  /** Three words with dots between them, e.g. "filled.count.soap". */
+  venueWhat3words: text("venue_what3words"),
+  venueMapUrl: text("venue_map_url"),
   /** When guests should get there, e.g. "13:30". */
   arrivalTime: text("arrival_time"),
   schedule: text("schedule"),
   travel: text("travel"),
   stay: text("stay"),
-  dressCode: text("dress_code"),
   gifts: text("gifts"),
-  questions: text("questions"),
+  /** In the order they show on the site. An empty answer keeps the question off it. */
+  faqs: jsonb("faqs").$type<Faq[]>(),
   updatedAt: updatedAt(),
 });
 
@@ -165,6 +173,8 @@ export const photos = pgTable("photos", {
   file: text("file").notNull().unique(),
   /** Describes the photo for guests who can't see it. */
   alt: text("alt").notNull().default(""),
+  /** A tiny copy as a data URL, which shows blurred while the photo loads. */
+  blur: text("blur"),
   /** The point to keep in view when it's cropped, as percentages from the top left. */
   focusX: integer("focus_x").notNull().default(50),
   focusY: integer("focus_y").notNull().default(50),

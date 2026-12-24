@@ -48,7 +48,7 @@ export function Countryside({ names, reply, children }: Props) {
   });
 
   return (
-    <div className="relative">
+    <div id="countryside" className="relative">
       <div ref={scenery} className="sticky top-0 h-svh overflow-clip">
         <div
           aria-hidden

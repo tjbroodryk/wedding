@@ -41,7 +41,7 @@ export function SectionForm({ fields }: { fields: readonly Field[] }) {
             <textarea
               name={name}
               rows={rows}
-              maxLength={2000}
+              maxLength={10_000}
               defaultValue={value}
               className="field"
             />
@@ -49,7 +49,7 @@ export function SectionForm({ fields }: { fields: readonly Field[] }) {
             <input
               name={name}
               type={type}
-              maxLength={2000}
+              maxLength={10_000}
               defaultValue={value}
               className="field"
             />

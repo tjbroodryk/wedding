@@ -1,13 +1,16 @@
 import { asc, db, eq, photos, photoSection, sql } from "@wedding/db";
+import sharp from "sharp";
 import tulbagh from "@/assets/tulbagh.webp";
 import type { EditablePhoto, Photo, PhotoSection } from "@/photos";
 import { openPhotoBucket, type PhotoBucket } from "./photo-bucket";
 
-const DAY_IN_SECONDS = 60 * 60 * 24;
-const PAINTING: Photo = { image: tulbagh, alt: "", focus: "50% 50%" };
-
-/** Links by file. Reusing them lets browsers and the image resizer keep what they have. */
-const signed = new Map<string, { url: string; expires: number }>();
+const WEEK_IN_SECONDS = 60 * 60 * 24 * 7;
+const PAINTING: Photo = {
+  image: tulbagh,
+  alt: "",
+  focus: "50% 50%",
+  blur: tulbagh.blurDataURL ?? null,
+};
 
 /** Every section's photos in order, with the painting for any section without one. */
 export async function loadPhotos(): Promise<Record<PhotoSection, Photo[]>> {
@@ -19,9 +22,10 @@ export async function loadPhotos(): Promise<Record<PhotoSection, Photo[]>> {
   return bySection((section) => {
     const found = editable?.[section] ?? [];
     if (found.length === 0) return [PAINTING];
-    return found.map(({ url, alt, focusX, focusY }) => ({
+    return found.map(({ url, alt, focusX, focusY, blur }) => ({
       image: url,
       alt,
+      blur,
       focus: `${focusX}% ${focusY}%`,
     }));
   });
@@ -35,9 +39,10 @@ export async function loadEditablePhotos(): Promise<Record<PhotoSection, Editabl
   return bySection((section) =>
     rows
       .filter((row) => row.section === section)
-      .map(({ id, file, alt, focusX, focusY }) => ({
+      .map(({ id, file, alt, focusX, focusY, blur }) => ({
         id,
         alt,
+        blur,
         focusX,
         focusY,
         url: linkTo(bucket!, file),
@@ -48,9 +53,10 @@ export async function loadEditablePhotos(): Promise<Record<PhotoSection, Editabl
 export async function addPhoto(section: PhotoSection, image: Blob): Promise<void> {
   const file = `${section}-${crypto.randomUUID()}.jpg`;
   const bucket = await requireBucket();
+  const blur = await makeBlur(image);
   await bucket.upload(file, image, "image/jpeg");
   const next = sql`(select coalesce(max(${photos.position}), 0) + 1 from ${photos})`;
-  await db.insert(photos).values({ section, file, position: next });
+  await db.insert(photos).values({ section, file, blur, position: next });
 }
 
 export async function updatePhoto(
@@ -89,11 +95,20 @@ function bySection<T>(get: (section: PhotoSection) => T): Record<PhotoSection, T
   ) as Record<PhotoSection, T>;
 }
 
+/**
+ * The link stays the same for half a week, even across restarts, so browsers, the image resizer and
+ * any CDN can keep what they have. It works for a week, which leaves days for a page left open.
+ */
 function linkTo(bucket: PhotoBucket, file: string): string {
-  const known = signed.get(file);
-  if (known && known.expires > Date.now()) return known.url;
-  const url = bucket.link(file, DAY_IN_SECONDS);
-  // Replaced halfway through, so a page left open still has hours to load its photos.
-  signed.set(file, { url, expires: Date.now() + (DAY_IN_SECONDS * 1000) / 2 });
-  return url;
+  const halfWeek = (WEEK_IN_SECONDS * 1000) / 2;
+  const from = new Date(Math.floor(Date.now() / halfWeek) * halfWeek);
+  return bucket.link(file, from, WEEK_IN_SECONDS);
+}
+
+async function makeBlur(image: Blob): Promise<string> {
+  const tiny = await sharp(await image.arrayBuffer())
+    .resize(20, 20, { fit: "inside" })
+    .jpeg({ quality: 60 })
+    .toBuffer();
+  return `data:image/jpeg;base64,${tiny.toString("base64")}`;
 }

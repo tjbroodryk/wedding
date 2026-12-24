@@ -1,4 +1,4 @@
-import { db, weddingDetails } from "@wedding/db";
+import { db, type Faq, weddingDetails } from "@wedding/db";
 import { connection } from "next/server";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -8,6 +8,19 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 });
+
+/** Shown until the list is first saved in the admin portal, where they can be changed. */
+export const STARTING_FAQS: readonly Faq[] = [
+  {
+    question: "Can we bring the kids?",
+    answer: "We love your little ones, but this is a day for the grown-ups.",
+  },
+  {
+    question: "Can I bring a plus one?",
+    answer: "Only if your invitation includes one. Your RSVP will ask for their name if it does.",
+  },
+  { question: "What should I wear?", answer: "Something you can dance in" },
+];
 
 /** What the public site shows, with a stand-in for anything not decided yet. */
 export async function getWeddingDetails() {
@@ -20,25 +33,20 @@ export async function getWeddingDetails() {
     date: details?.weddingDate
       ? DATE_FORMAT.format(new Date(details.weddingDate))
       : "Date to be confirmed",
-    venueName: details?.venueName ?? "A barn in the Derbyshire countryside",
-    venueAddress: details?.venueAddress ?? null,
+    venue: {
+      name: details?.venueName ?? "A barn in the Derbyshire countryside",
+      address: details?.venueAddress ?? null,
+      email: details?.venueEmail ?? null,
+      phone: details?.venuePhone ?? null,
+      what3words: details?.venueWhat3words ?? null,
+      mapUrl: details?.venueMapUrl ?? null,
+    },
     arrivalTime: details?.arrivalTime ?? null,
     timeline: parseTimeline(details?.schedule ?? ""),
     stay: details?.stay ?? later,
     travel: details?.travel ?? later,
     gifts: details?.gifts ?? "No gifts, please. Having you there is all we want.",
-    faqs: [
-      {
-        title: "Can we bring the kids?",
-        body: "We love your little ones, but this is a day for the grown-ups.",
-      },
-      {
-        title: "Can I bring a plus one?",
-        body: "Only if your invitation includes one. Your RSVP will ask for their name if it does.",
-      },
-      { title: "What should I wear?", body: details?.dressCode ?? "Something you can dance in" },
-      ...(details?.questions ? [{ title: "Anything else?", body: details.questions }] : []),
-    ],
+    faqs: (details?.faqs ?? STARTING_FAQS).filter(({ answer }) => answer),
   };
 }
 

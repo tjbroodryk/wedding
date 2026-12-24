@@ -7,7 +7,6 @@ import envelopePaper from "@/assets/envelope-paper.webp";
 import lining from "@/assets/lining.webp";
 import { gsap, MOTION_OK, ScrollTrigger, SplitText, useGSAP } from "./gsap";
 import { PhoneLock } from "./phone-lock";
-import { Signpost } from "./signpost";
 import { TORN_EDGE } from "./torn-edge";
 import { driftValley, Valley } from "./valley";
 import { WaxSeal } from "./wax-seal";
@@ -70,6 +69,18 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
           repeat: -1,
           yoyo: true,
         });
+        // Goes as soon as scrolling starts, and comes back at the very top.
+        gsap.to(".scroll-hint", {
+          autoAlpha: 0,
+          duration: 0.4,
+          ease: "power1.out",
+          scrollTrigger: {
+            trigger: root.current,
+            start: "top -4px",
+            end: "max",
+            toggleActions: "play none none reverse",
+          },
+        });
 
         const split = SplitText.create(".letter-names", {
           type: "words,chars",
@@ -122,7 +133,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
             <div
               ref={letter}
               onPointerOver={wobble}
-              className="relative z-20 grid max-sm:motion-reduce:-translate-y-[15svh] h-[min(78svh,40rem,110vw)] w-[min(90vw,46rem)] content-center justify-items-center gap-[2svh] px-8 text-center"
+              className="relative z-20 grid h-[min(78svh,40rem,110vw)] w-[min(90vw,46rem)] content-center justify-items-center gap-[2svh] px-8 text-center"
             >
               <div
                 aria-hidden
@@ -234,15 +245,12 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
         </div>
 
         {contents ? (
-          <>
-            <p
-              role="status"
-              className="envelope-part scroll-hint absolute inset-x-0 bottom-[7svh] pl-6 pr-[34vw] text-center font-display text-2xl font-semibold italic sm:pr-6"
-            >
-              Hello {contents.guest}, scroll to open
-            </p>
-            <Signpost />
-          </>
+          <p
+            role="status"
+            className="envelope-part scroll-hint absolute inset-x-0 bottom-[7svh] px-6 text-center font-display text-2xl font-semibold italic"
+          >
+            Hello {contents.guest}, scroll to open
+          </p>
         ) : (
           <PhoneLock />
         )}
@@ -340,8 +348,6 @@ function openOnScroll(
       (envelope.offsetWidth * 0.9) / letter.offsetWidth,
       (envelope.offsetHeight * 0.88) / letter.offsetHeight,
     );
-  // On a narrow screen the letter settles higher up, leaving room for the signpost below it.
-  const resting = () => (window.innerWidth < 640 ? window.innerHeight * -0.15 : 0);
   const lowered = () => window.innerHeight * 0.2;
   // Far enough for the letter to clear the pocket completely before it comes to the front.
   const pulledOut = () =>
@@ -371,7 +377,6 @@ function openOnScroll(
       { scale: tuckedScale, duration: 2, immediateRender: true },
       0,
     )
-    .to(".scroll-hint", { autoAlpha: 0, duration: 0.2 }, 0)
     .to([...parts, letter], { y: lowered, duration: 1 }, 0)
     .fromTo(
       ".envelope-flap",
@@ -386,7 +391,7 @@ function openOnScroll(
     .set(".wax-seal", { autoAlpha: 0 }, 0.5)
     .to(letter, { y: pulledOut, duration: 1 }, 1)
     .set(letter, { zIndex: 50 }, 2)
-    .to(letter, { y: resting, scale: 1, duration: 1, ease: "power1.inOut" }, 2)
+    .to(letter, { y: 0, scale: 1, duration: 1, ease: "power1.inOut" }, 2)
     .to(
       parts,
       { y: () => window.innerHeight * 1.3, duration: 1, ease: "power1.in" },

@@ -10,8 +10,8 @@ const tokenSchema = z.object({ access_token: z.string() });
 type Key = z.infer<typeof keySchema>;
 
 export type PhotoBucket = {
-  /** A link anyone can open until it expires. */
-  link(file: string, seconds: number): string;
+  /** A link anyone can open, from the time given until it expires. A week is the longest allowed. */
+  link(file: string, from: Date, seconds: number): string;
   upload(file: string, body: Blob, type: string): Promise<void>;
   remove(file: string): Promise<void>;
 };
@@ -32,7 +32,7 @@ export async function openPhotoBucket(): Promise<PhotoBucket | null> {
   const key = await readKey(setting);
   const path = `b/${encodeURIComponent(bucket)}/o`;
   return {
-    link: (file, seconds) => signLink(bucket, key, file, seconds),
+    link: (file, from, seconds) => signLink(bucket, key, file, from, seconds),
     async upload(file, body, type) {
       // Generation 0 means "only if it's new", so nothing is ever overwritten.
       const query = new URLSearchParams({
@@ -96,8 +96,8 @@ async function authorize(key: Key): Promise<string> {
 }
 
 /** Google's V4 signing: https://cloud.google.com/storage/docs/access-control/signing-urls-manually */
-function signLink(bucket: string, key: Key, file: string, seconds: number): string {
-  const time = new Date().toISOString().replace(/[-:]|\.\d+/g, "");
+function signLink(bucket: string, key: Key, file: string, from: Date, seconds: number): string {
+  const time = from.toISOString().replace(/[-:]|\.\d+/g, "");
   const scope = `${time.slice(0, 8)}/auto/storage/goog4_request`;
   const path = `/${bucket}/${encodeURIComponent(file)}`;
   const query = new URLSearchParams({
