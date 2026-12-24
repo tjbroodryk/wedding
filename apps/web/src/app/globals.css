@@ -1,18 +1,20 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ink: #3a1a24;
-  --color-paper: #fbf4e6;
-  --color-burgundy: #9a4a5d;
-  --color-sage: #b3c5a8;
-  --color-sage-deep: #4d6550;
-  /* The venue: barley fields, kraft paper and exposed brick. */
+  --color-ink: #40242d;
+  --color-paper: #f9f4eb;
+  --color-burgundy: #7e384c;
+  --color-sage: #c3cbab;
+  --color-sage-deep: #6a7553;
+  --color-gold: #b3975f;
+  /* The venue: barley fields and exposed brick. */
   --color-barley-light: #ecdcb2;
   --color-barley: #dcbd7a;
   --color-kraft: #cba862;
   --color-barley-deep: #b98f4b;
-  --color-brick: #a4553d;
-  --font-display: var(--font-shrikhand);
+  --color-brick: #a66a55;
+  --font-display: var(--font-cormorant);
+  --font-script: var(--font-windsong);
   --font-sans: var(--font-dm-sans);
 }
 
@@ -33,27 +35,31 @@
   @apply border-2 border-ink bg-white px-3 py-2 text-base font-normal;
 }
 
+/* An answer line, like the ones on a printed reply card. */
+@utility reply-line {
+  @apply w-full border-b-2 border-gold bg-paper/70 px-2 py-1.5 font-sans text-base font-normal;
+}
+
 @utility button {
   @apply bg-ink px-5 py-2.5 font-medium text-paper hover:bg-burgundy disabled:opacity-50;
 }
 
-.sunburst {
-  background: repeating-conic-gradient(var(--color-sage) 0deg 10deg, var(--color-barley-light) 10deg 20deg);
+/* Lays painted watercolour paper over the element's own background colour. */
+.paper-wash {
+  background-image: url("../assets/paper-grain.webp");
+  background-size: cover;
+  background-blend-mode: multiply;
 }
 
-/* Two courses of bricks, the second offset by half a brick, with pale mortar between. */
-.brick-wall {
-  background: var(--color-brick)
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='48'%3E%3Cpath d='M0 0H48V24H0Z' fill='%23000' opacity='.07'/%3E%3Cpath d='M24 24H72V48H24Z' fill='%23fff' opacity='.05'/%3E%3Cpath d='M0 1H96M0 25H96M1 0V24M49 0V24M25 24V48M73 24V48' stroke='%23ecdcb2' stroke-opacity='.3' stroke-width='2'/%3E%3C/svg%3E");
-}
-
-/* Without scripts or with reduced motion there is no envelope, only the open letter. */
-.envelope-part {
+/* Without scripts or with reduced motion there is no envelope or wagon, only the open letter. */
+.envelope-part,
+.spritz-wagon {
   display: none;
 }
 
 @media (scripting: enabled) and (prefers-reduced-motion: no-preference) {
-  .envelope-part {
+  .envelope-part,
+  .spritz-wagon {
     display: block;
   }
   /* The extra height is the scroll distance that opens the envelope. */

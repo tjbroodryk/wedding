@@ -14,6 +14,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           <Link href="/admin/guests" className="hover:underline">
             Guests
           </Link>
+          <Link href="/admin/rsvps" className="hover:underline">
+            RSVPs
+          </Link>
+          <Link href="/admin/details" className="hover:underline">
+            Details
+          </Link>
           <Link href="/admin/messages" className="hover:underline">
             Messages
           </Link>

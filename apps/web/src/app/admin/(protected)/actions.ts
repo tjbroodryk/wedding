@@ -1,6 +1,6 @@
 "use server";
 
-import { db, eq, guests } from "@wedding/db";
+import { db, eq, guests, weddingDetails } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -45,6 +45,34 @@ export async function removeGuest(id: string): Promise<void> {
   await requireAdmin();
   await db.delete(guests).where(eq(guests.id, z.uuid().parse(id)));
   revalidatePath("/admin", "layout");
+}
+
+const optionalText = z
+  .string()
+  .trim()
+  .max(2000)
+  .transform((value) => value || null);
+
+const detailsInput = z.object({
+  weddingDate: z.union([z.iso.date(), z.literal("").transform(() => null)]),
+  venueName: optionalText,
+  venueAddress: optionalText,
+  schedule: optionalText,
+  travel: optionalText,
+  stay: optionalText,
+  dressCode: optionalText,
+  gifts: optionalText,
+  questions: optionalText,
+});
+
+export async function saveDetails(form: FormData): Promise<void> {
+  await requireAdmin();
+  const details = detailsInput.parse(Object.fromEntries(form));
+  await db
+    .insert(weddingDetails)
+    .values({ id: 1, ...details })
+    .onConflictDoUpdate({ target: weddingDetails.id, set: details });
+  revalidatePath("/admin/details");
 }
 
 const broadcastInput = z.object({

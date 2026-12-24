@@ -1,4 +1,14 @@
-import { boolean, index, pgEnum, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  date,
+  index,
+  integer,
+  pgEnum,
+  pgTable,
+  text,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const timestamptz = (name: string) => timestamp(name, { withTimezone: true });
 
@@ -66,6 +76,39 @@ export const smsReplies = pgTable("sms_replies", {
   body: text("body").notNull(),
   twilioSid: text("twilio_sid").notNull().unique(),
   receivedAt: timestamptz("received_at").notNull().defaultNow(),
+});
+
+/** One row per reply sent. People can answer again, and the newest row for a phone number wins. */
+export const rsvps = pgTable(
+  "rsvps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    name: text("name").notNull(),
+    /** E.164, so it can be matched to the guest list. */
+    phone: text("phone").notNull(),
+    attending: boolean("attending").notNull(),
+    /** Everyone this reply covers, including the sender. Zero when they can't come. */
+    partySize: integer("party_size").notNull(),
+    partyNames: text("party_names"),
+    dietary: text("dietary"),
+    createdAt: createdAt(),
+  },
+  (table) => [index("rsvps_phone_created_at_idx").on(table.phone, table.createdAt)],
+);
+
+/** A single row, edited in the admin portal. Anything null shows as "to be confirmed". */
+export const weddingDetails = pgTable("wedding_details", {
+  id: integer("id").primaryKey().default(1),
+  weddingDate: date("wedding_date", { mode: "string" }),
+  venueName: text("venue_name"),
+  venueAddress: text("venue_address"),
+  schedule: text("schedule"),
+  travel: text("travel"),
+  stay: text("stay"),
+  dressCode: text("dress_code"),
+  gifts: text("gifts"),
+  questions: text("questions"),
+  updatedAt: updatedAt(),
 });
 
 // Admin accounts. The table and property names below are the ones better-auth expects.

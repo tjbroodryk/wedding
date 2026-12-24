@@ -1,24 +1,21 @@
 import { BarleyField } from "@/components/barley-field";
-import { DetailCards } from "@/components/detail-cards";
 import { EnvelopeHero } from "@/components/envelope-hero";
-import { Marquee } from "@/components/marquee";
-import { PetalButton } from "@/components/petal-button";
+import { InfoSection } from "@/components/info-section";
+import { RsvpSection } from "@/components/rsvp-section";
+import { VenueCard } from "@/components/venue-card";
 import { content } from "@/content";
+import { getWeddingDetails } from "@/server/wedding-details";
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { date, venueName, venueAddress, info } = await getWeddingDetails();
   return (
     <main className="overflow-x-clip">
-      <EnvelopeHero
-        names={content.names}
-        tagline={content.tagline}
-        date={content.date}
-        venue={content.venue}
-      />
-      <Marquee words={content.marquee} />
-      <DetailCards details={content.details} />
+      <EnvelopeHero names={content.names} tagline={content.tagline} date={date} venue={venueName} />
+      <RsvpSection />
       <BarleyField>
-        <PetalButton />
+        <VenueCard date={date} name={venueName} address={venueAddress} />
       </BarleyField>
+      <InfoSection info={info} />
     </main>
   );
 }

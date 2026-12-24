@@ -9,7 +9,7 @@ import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap";
 export function MotionProvider({ children }: { children: React.ReactNode }) {
   useGSAP(() => {
     gsap.matchMedia().add(MOTION_OK, () => {
-      const lenis = new Lenis();
+      const lenis = new Lenis({ anchors: true });
       const onTick = (seconds: number) => lenis.raf(seconds * 1000);
       lenis.on("scroll", ScrollTrigger.update);
       gsap.ticker.add(onTick);

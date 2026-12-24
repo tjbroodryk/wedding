@@ -22,7 +22,8 @@ bun run admin:create you@example.com "Your Name"   # once, in a second terminal
 Also: `bun run build`, `bun run typecheck`, `bun run test`, `bun run lint`.
 After editing `packages/db/src/schema.ts`, run `bun run db:generate` and then `bun run db:migrate`.
 
-Names, date and venue live in `apps/web/src/content.ts`.
+The date, venue and guest information are edited at `/admin/details` and kept in the database.
+Names and other fixed wording live in `apps/web/src/content.ts`.
 
 ## Texting guests
 

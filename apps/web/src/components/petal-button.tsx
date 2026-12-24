@@ -3,7 +3,7 @@
 import confetti from "canvas-confetti";
 import { motion } from "motion/react";
 
-const PETAL_COLORS = ["#9a4a5d", "#c98795", "#e6bcc4", "#f7e6e8"];
+const PETAL_COLORS = ["#7e384c", "#a8667a", "#d9b3ba", "#f4e8e2"];
 
 const PETAL_PATHS = [
   // Rose petal: broad, with a notch at the tip.
@@ -14,27 +14,46 @@ const PETAL_PATHS = [
 
 let petals: confetti.Shape[] | undefined;
 
-export function PetalButton() {
-  function throwPetals() {
-    // Building shapes needs a canvas, so it waits for the first click instead of running on the server.
-    petals ??= PETAL_PATHS.map((path) => confetti.shapeFromPath({ path }));
-    const shared: confetti.Options = {
-      shapes: petals,
-      colors: PETAL_COLORS,
-      particleCount: 60,
-      spread: 80,
-      startVelocity: 55,
-      // Light and slow, so they flutter down and don't drop like paper.
-      gravity: 0.45,
-      decay: 0.92,
-      ticks: 450,
-      scalar: 1.8,
-      disableForReducedMotion: true,
-    };
-    void confetti({ ...shared, angle: 60, drift: 0.6, origin: { x: 0, y: 0.9 } });
-    void confetti({ ...shared, angle: 120, drift: -0.6, origin: { x: 1, y: 0.9 } });
-  }
+export function throwPetals() {
+  // Building shapes needs a canvas, so it waits for the first click instead of running on the server.
+  petals ??= PETAL_PATHS.map((path) => confetti.shapeFromPath({ path }));
+  const shared: confetti.Options = {
+    shapes: petals,
+    colors: PETAL_COLORS,
+    particleCount: 60,
+    spread: 80,
+    startVelocity: 55,
+    // Light and slow, so they flutter down and don't drop like paper.
+    gravity: 0.45,
+    decay: 0.92,
+    ticks: 450,
+    scalar: 1.8,
+    disableForReducedMotion: true,
+  };
+  void confetti({ ...shared, angle: 60, drift: 0.6, origin: { x: 0, y: 0.9 } });
+  void confetti({ ...shared, angle: 120, drift: -0.6, origin: { x: 1, y: 0.9 } });
+}
 
+/** A small puff from one spot on the screen, blown up and to the right. */
+export function puffPetals({ x, y }: { x: number; y: number }) {
+  petals ??= PETAL_PATHS.map((path) => confetti.shapeFromPath({ path }));
+  void confetti({
+    shapes: petals,
+    colors: PETAL_COLORS,
+    particleCount: 45,
+    angle: 55,
+    spread: 45,
+    startVelocity: 26,
+    gravity: 0.5,
+    decay: 0.92,
+    ticks: 220,
+    scalar: 1.2,
+    origin: { x: x / window.innerWidth, y: y / window.innerHeight },
+    disableForReducedMotion: true,
+  });
+}
+
+export function PetalButton() {
   return (
     <motion.button
       type="button"
@@ -42,7 +61,7 @@ export function PetalButton() {
       whileHover={{ scale: 1.08, rotate: -3 }}
       whileTap={{ scale: 0.85, rotate: 4 }}
       transition={{ type: "spring", stiffness: 400, damping: 10 }}
-      className="bg-burgundy px-10 py-6 font-display text-3xl text-paper sm:text-5xl"
+      className="bg-burgundy px-10 py-5 font-display text-2xl font-medium uppercase tracking-[0.14em] text-paper outline outline-gold/70 -outline-offset-8 sm:text-3xl"
     >
       Throw petals
     </motion.button>
