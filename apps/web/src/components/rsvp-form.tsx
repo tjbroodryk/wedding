@@ -7,6 +7,7 @@ import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
 import type { GuestReply } from "@/server/replies";
 import { CardButton, CardPaper, ErrorNote, Line } from "./card";
 import { gsap } from "./gsap";
+import { GuestSnap } from "./guest-snap";
 import { postReply } from "./post-reply";
 import { SectionHeading } from "./section-heading";
 import type { Wagon } from "./spritz-wagon";
@@ -17,11 +18,13 @@ const INITIAL: RsvpState = { error: null, reply: null };
 type Props = {
   names: readonly string[];
   reply: GuestReply;
+  /** A link to their photo, which shows beside their answer. */
+  snap: string | null;
   wagon: React.RefObject<Wagon | null>;
 };
 
 /** A letter with gaps to fill in, or the guest's answer if they've already sent one. */
-export function RsvpForm({ names, reply: saved, wagon }: Props) {
+export function RsvpForm({ names, reply: saved, snap, wagon }: Props) {
   const router = useRouter();
   const [reply, setReply] = useState(saved);
   const [editing, setEditing] = useState(!saved.complete);
@@ -43,7 +46,12 @@ export function RsvpForm({ names, reply: saved, wagon }: Props) {
           }}
         />
       ) : (
-        <YourReply reply={reply} justSent={justSent} onChange={() => setEditing(true)} />
+        <YourReply
+          reply={reply}
+          snap={snap}
+          justSent={justSent}
+          onChange={() => setEditing(true)}
+        />
       )}
     </div>
   );
@@ -51,36 +59,44 @@ export function RsvpForm({ names, reply: saved, wagon }: Props) {
 
 function YourReply({
   reply,
+  snap,
   justSent,
   onChange,
 }: {
   reply: GuestReply;
+  snap: string | null;
   justSent: boolean;
   onChange: () => void;
 }) {
   const glasses = Number(reply.attending) + Number(reply.partnerAttending || reply.partnerName !== null);
   return (
-    <div
-      role="status"
-      className="relative mx-auto grid max-w-xl justify-items-center gap-3 px-8 py-9 text-center font-display"
-    >
-      <CardPaper />
-      <p className="relative text-4xl font-medium text-burgundy sm:text-5xl">
-        {justSent ? "Thank you" : "Hello"}, {reply.name}
-      </p>
-      <p className="relative text-2xl">{summarise(reply)}</p>
-      {reply.answeredBy && (
-        <p className="relative text-lg">{reply.answeredBy} sent this reply for you.</p>
-      )}
-      {glasses > 0 && <Glasses count={glasses} />}
-      <button
-        type="button"
-        onClick={onChange}
-        className="relative border border-gold px-6 py-2 text-lg font-semibold text-burgundy transition-colors hover:bg-sage"
+    <div className="relative mx-auto max-w-xl">
+      <div
+        role="status"
+        className="relative grid justify-items-center gap-3 px-8 py-9 text-center font-display"
       >
-        Something's changed
-      </button>
-      {!justSent && <NotYou name={reply.name} />}
+        <CardPaper />
+        <p className="relative text-4xl font-medium text-burgundy sm:text-5xl">
+          {justSent ? "Thank you" : "Hello"}, {reply.name}
+        </p>
+        <p className="relative text-2xl">{summarise(reply)}</p>
+        {reply.answeredBy && (
+          <p className="relative text-lg">{reply.answeredBy} sent this reply for you.</p>
+        )}
+        {glasses > 0 && <Glasses count={glasses} />}
+        {reply.canNamePartner && reply.attending && !reply.partnerName && (
+          <p className="relative text-lg">Your invitation includes a +1, if you'd like to add them.</p>
+        )}
+        <button
+          type="button"
+          onClick={onChange}
+          className="relative border border-gold px-6 py-2 text-lg font-semibold text-burgundy transition-colors hover:bg-sage"
+        >
+          Something's changed
+        </button>
+        {!justSent && <NotYou name={reply.name} />}
+      </div>
+        {snap && <GuestSnap url={snap} name={reply.name} />}
     </div>
   );
 }
@@ -122,7 +138,10 @@ function ReplyCard({
   const card = useRef<HTMLFormElement>(null);
   const envelope = useRef<SVGSVGElement>(null);
   const [attending, setAttending] = useState(reply.attending);
-  const [partnerAttending, setPartnerAttending] = useState(reply.partnerAttending);
+  const [partnerAttending, setPartnerAttending] = useState(
+    // An unlisted +1 has no answer of their own. With no name we can't tell a no from a new +1.
+    reply.partnerName ? true : reply.partnerAttending,
+  );
   const [partnerName, setPartnerName] = useState(reply.partnerName ?? "");
 
   const [state, send, pending] = useActionState(async (previous: RsvpState, form: FormData) => {
@@ -165,8 +184,8 @@ function ReplyCard({
     );
   }
 
-  const bringing = canNamePartner && attending && partnerName.trim() !== "";
-  const glasses = Number(attending) + Number(bringing || partnerAttending);
+  const samePartner = partnerName.trim() === reply.partnerName;
+  const glasses = Number(attending) + Number(partnerAttending && (partner !== null || attending));
   return (
     <>
       <form ref={card} onSubmit={submit} className="relative grid grid-cols-1 gap-3 px-7 py-7 font-display text-xl font-medium sm:px-12 sm:text-2xl">
@@ -211,24 +230,42 @@ function ReplyCard({
 
         {canNamePartner && attending && (
           <>
-            <Line>
-              <span>I'm bringing</span>
-              <input
-                name="partnerName"
-                value={partnerName}
-                onChange={(event) => setPartnerName(event.target.value)}
-                aria-label="Your partner's name, if you're bringing them"
-                placeholder="partner's name, or leave blank"
-                maxLength={200}
-                className="reply-gap"
-              />
-            </Line>
-            {bringing && (
-              <Dietary
-                field="partnerDietary"
-                whose="Their"
-                saved={reply.partnerHasDietary && partnerName.trim() === reply.partnerName}
-              />
+            <Answer
+              who="My +1"
+              question="Are you bringing a +1?"
+              field="partnerAttending"
+              answer={partnerAttending}
+              onAnswer={(answer) => {
+                setPartnerAttending(answer);
+                thud();
+              }}
+            />
+            {partnerAttending && (
+              <>
+                <Line>
+                  <span>Their name is</span>
+                  <input
+                    name="partnerName"
+                    value={partnerName}
+                    onChange={(event) => setPartnerName(event.target.value)}
+                    aria-label="Your +1's name"
+                    placeholder="your +1's name"
+                    required
+                    maxLength={200}
+                    className="reply-gap"
+                  />
+                </Line>
+                <PartnerPhone
+                  // Starts again if they change who they're bringing.
+                  key={String(samePartner)}
+                  saved={reply.hasPartnerPhone && samePartner}
+                />
+                <Dietary
+                  field="partnerDietary"
+                  whose="Their"
+                  saved={reply.partnerHasDietary && samePartner}
+                />
+              </>
             )}
           </>
         )}
@@ -259,6 +296,45 @@ function Greeting({ focus, children }: { focus: boolean; children: React.ReactNo
 
 function takeFocus(element: HTMLElement | null) {
   element?.focus({ preventScroll: true });
+}
+
+/** An unlisted +1's number. Like dietary needs, one they've already given isn't shown. */
+function PartnerPhone({ saved }: { saved: boolean }) {
+  const [changing, setChanging] = useState(false);
+  if (saved && !changing) {
+    return (
+      <Line>
+        <span>Their mobile: same as before</span>
+        <input type="hidden" name="partnerPhoneKeep" value="yes" />
+        <button
+          type="button"
+          onClick={() => setChanging(true)}
+          aria-label="Change your +1's mobile number"
+          className="text-base underline underline-offset-4"
+        >
+          Change
+        </button>
+      </Line>
+    );
+  }
+  return (
+    <Line>
+      <span>Their mobile is</span>
+      <input
+        // Otherwise React turns the hidden input above into this one, "yes" and all.
+        key="number"
+        name="partnerPhone"
+        type="tel"
+        aria-label="Your +1's mobile number"
+        placeholder="your +1's number"
+        autoComplete="off"
+        required
+        maxLength={30}
+        // The handwriting is hard to read as digits, and too wide for a phone.
+        className="reply-gap font-display text-xl"
+      />
+    </Line>
+  );
 }
 
 function Dietary({

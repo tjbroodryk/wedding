@@ -83,7 +83,7 @@ export async function removePhoto(id: string): Promise<void> {
   await db.delete(photos).where(eq(photos.id, id));
 }
 
-async function requireBucket(): Promise<PhotoBucket> {
+export async function requireBucket(): Promise<PhotoBucket> {
   const bucket = await openPhotoBucket();
   if (!bucket) throw new Error("GCS_BUCKET and GCS_KEY are not set");
   return bucket;
@@ -99,7 +99,7 @@ function bySection<T>(get: (section: PhotoSection) => T): Record<PhotoSection, T
  * The link stays the same for half a week, even across restarts, so browsers, the image resizer and
  * any CDN can keep what they have. It works for a week, which leaves days for a page left open.
  */
-function linkTo(bucket: PhotoBucket, file: string): string {
+export function linkTo(bucket: PhotoBucket, file: string): string {
   const halfWeek = (WEEK_IN_SECONDS * 1000) / 2;
   const from = new Date(Math.floor(Date.now() / halfWeek) * halfWeek);
   return bucket.link(file, from, WEEK_IN_SECONDS);

@@ -1,0 +1,1 @@
+ALTER TABLE "place_settings" ADD COLUMN "photo" text;

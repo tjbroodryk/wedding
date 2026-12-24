@@ -1,0 +1,1 @@
+ALTER TABLE "rsvps" ADD COLUMN "partner_phone" text;

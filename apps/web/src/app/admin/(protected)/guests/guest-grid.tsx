@@ -22,6 +22,7 @@ import {
 import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
 import type { GuestRow } from "@/server/guest-table";
 import { removeGuest, saveGuests } from "../actions";
+import { GuestPhoto } from "./guest-photo";
 
 type Column = DataGridColumn<GuestRow>;
 
@@ -45,6 +46,17 @@ const column = (
 
 const columns: Column[] = [
   column("name", "Name", { pinned: "left", width: 170 }),
+  {
+    id: "photo",
+    header: "Photo",
+    width: 100,
+    sortable: false,
+    filterable: false,
+    getValue: () => null,
+    renderCell: ({ row }) => (
+      <PhotoCell rowId={row.id} name={row.name} url={row.photo} />
+    ),
+  },
   column("responded", "Responded", { type: "boolean", width: 130 }),
   column("plusOne", "+1", {
     width: 250,
@@ -95,11 +107,16 @@ const columns: Column[] = [
 ];
 
 type Links = {
+  setError: (error: string | null) => void;
   /** The rows as last saved. */
   saved: GuestRow[];
   goTo: (rowId: string) => void;
 };
-const LinksContext = createContext<Links>({ saved: [], goTo: () => {} });
+const LinksContext = createContext<Links>({
+  saved: [],
+  goTo: () => {},
+  setError: () => {},
+});
 
 /**
  * Picks a guest's +1 and jumps to their row. It has its own dropdown, because the grid's can only
@@ -129,12 +146,12 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
       (guest.plusOne === "none" || guestIdOf(guest) === savedPlusOne),
   );
   const linked = saved.find(
-    (guest) => guest.phone && guestIdOf(guest) === row.plusOne,
+    (guest) => isListed(guest) && guestIdOf(guest) === row.plusOne,
   );
   const unlisted = saved.find(
     (guest) =>
       row.plusOne === "unlisted" &&
-      !guest.phone &&
+      !isListed(guest) &&
       guest.plusOneOf?.rowId === row.id,
   );
   const target = linked ?? unlisted;
@@ -150,7 +167,7 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
         <option value="unlisted">
           {row.unlistedName
             ? `${row.unlistedName} (not on the list)`
-            : "Not on the list"}
+            : "Has a +1, no name yet"}
         </option>
         {choices.map((guest) => (
           <option key={guest.id} value={guestIdOf(guest)}>
@@ -171,6 +188,17 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
         </button>
       )}
     </span>
+  );
+}
+
+function PhotoCell(props: { rowId: string; name: string; url: string | null }) {
+  const { setError } = useContext(LinksContext);
+  // Clicks in the open photo would otherwise reach the grid as clicks on this cell.
+  const keepClicks = (event: React.SyntheticEvent) => event.stopPropagation();
+  return (
+    <div onKeyDown={keepKeys} onClick={keepClicks} onDoubleClick={keepClicks}>
+      <GuestPhoto {...props} onError={setError} />
+    </div>
   );
 }
 
@@ -198,8 +226,8 @@ function NeedBox({
 
 function RemoveGuest({ row }: { row: GuestRow }) {
   const [pending, startTransition] = useTransition();
-  // An unlisted +1 has no number. They go when their reply changes.
-  if (!row.phone) return "";
+  // An unlisted +1 goes when their guest's reply changes.
+  if (!isListed(row)) return "";
   return (
     <button
       type="button"
@@ -223,6 +251,8 @@ function RemoveGuest({ row }: { row: GuestRow }) {
 }
 
 const getRowId = (row: GuestRow) => row.id;
+/** An unlisted +1's row id has their name after the guest's id. */
+const isListed = (row: GuestRow) => row.id === `${guestIdOf(row)}:`;
 const guestIdOf = (row: GuestRow) => row.id.slice(0, row.id.indexOf(":"));
 
 function createGrid(
@@ -355,7 +385,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
         </p>
       )}
       <div ref={frame} className="h-[70dvh] border-2 border-ink">
-        <LinksContext value={{ saved: rows, goTo }}>
+        <LinksContext value={{ saved: rows, goTo, setError }}>
           {grid && (
             <DataGrid
               {...grid.controller.gridProps}

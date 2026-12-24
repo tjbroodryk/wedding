@@ -252,24 +252,31 @@ function Leg({ x }: { x: number }) {
   );
 }
 
+/**
+ * One long push, with every part overlapping the next so that nothing stops along the way. The
+ * shell hides the legs while he's down.
+ */
 function standUp() {
   const body = { svgOrigin: "124 108" };
   return (
     gsap
       .timeline({ paused: true, defaults: { ease: "sine.inOut" } })
-      // Down on the ground with everything pulled in. The shell hides the legs.
-      .fromTo(".tortoise-body", { ...body, y: 24, rotation: 0 }, { y: 24, duration: 0.8 }, 0)
-      .fromTo(".tortoise-head", { x: -60, y: -6 }, { x: -20, y: -6, duration: 1.2 }, 0.6)
+      .fromTo(".tortoise-head", { x: -60 }, { x: 0, duration: 3 }, 0)
+      .fromTo(".tortoise-head", { y: -6 }, { y: 0, duration: 2 }, 1)
+      .fromTo(".tortoise-body", { ...body, y: 24 }, { y: 0, duration: 2.4 }, 0.9)
+      // Back legs a little ahead of the front ones, so he tips forward and levels out again.
+      .fromTo(
+        ".tortoise-body",
+        { rotation: 0 },
+        { rotation: 5, duration: 2.4, ease: (time) => (1 - Math.cos(2 * Math.PI * time)) / 2 },
+        0.9,
+      )
       .fromTo(
         ".tortoise-shadow",
         { scaleX: 1.08, svgOrigin: "126 138" },
-        { scaleX: 1, duration: 2 },
-        2,
+        { scaleX: 1, duration: 2.4 },
+        0.9,
       )
-      // Back legs first, then the front.
-      .to(".tortoise-body", { y: 12, rotation: 7, duration: 1.3 }, 2)
-      .to(".tortoise-body", { y: 0, rotation: 0, duration: 1.2 }, 3.3)
-      .to(".tortoise-head", { x: 0, y: 0, duration: 1.4, ease: "back.out(1.6)" }, 3.6)
   );
 }
 

@@ -85,6 +85,20 @@
       "when": 1798125524406,
       "tag": "0011_shiny_namor",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1798130360858,
+      "tag": "0012_pink_jubilee",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798131440003,
+      "tag": "0013_sour_loki",
+      "breakpoints": true
     }
   ]
 }

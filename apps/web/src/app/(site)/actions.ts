@@ -70,11 +70,30 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
 
   const partner = await listedPartner(guest);
   const before = await latestRsvp(guest.id);
-  const partnerName = guest.isPrimary && !partner && attending ? input.data.partnerName : null;
+  let partnerName: string | null = null;
+  if (guest.isPrimary && !partner && attending) {
+    const bringing = answer("Please let us know if you're bringing a +1").safeParse(
+      form.get("partnerAttending") ?? undefined,
+    );
+    if (!bringing.success) return { error: firstIssue(bringing.error) };
+    if (bringing.data && !input.data.partnerName) return { error: "Please tell us your +1's name" };
+    partnerName = bringing.data ? input.data.partnerName : null;
+  }
 
   // The form never shows earlier dietary needs, only "same as before" until they choose to change it.
   const own = form.has("dietaryKeep") ? before : input.data;
   const samePartner = before?.partnerName === partnerName;
+  let partnerPhone: string | null = null;
+  if (partnerName) {
+    partnerPhone =
+      form.has("partnerPhoneKeep") && samePartner
+        ? (before?.partnerPhone ?? null)
+        : normalizePhone(String(form.get("partnerPhone") ?? ""));
+    if (!partnerPhone) return { error: `${partnerName}'s mobile number doesn't look right` };
+    if (partnerPhone === guest.phone) {
+      return { error: `That's your own number. We need ${partnerName}'s` };
+    }
+  }
   const keepsPartners = form.has("partnerDietaryKeep");
   const partners = keepsPartners ? (samePartner ? before : null) : input.data;
   const replies: (typeof rsvps.$inferInsert)[] = [
@@ -85,6 +104,7 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
       dietaryNeeds: attending ? own?.dietaryNeeds : [],
       dietary: attending ? own?.dietary : null,
       partnerName,
+      partnerPhone,
       partnerDietaryNeeds: partnerName ? partners?.partnerDietaryNeeds : [],
       partnerDietary: partnerName && partners?.partnerDietary,
     },

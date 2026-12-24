@@ -11,12 +11,14 @@ import { driveWagon, SpritzWagon, type Wagon } from "./spritz-wagon";
 type Props = {
   names: readonly string[];
   reply: GuestReply;
+  /** A link to their photo. */
+  snap: string | null;
   /** The sections after the RSVP. */
   children: React.ReactNode;
 };
 
 /** The valley, which stays put while the RSVP and later sections scroll over it. */
-export function Countryside({ names, reply, children }: Props) {
+export function Countryside({ names, reply, snap, children }: Props) {
   const scenery = useRef<HTMLDivElement>(null);
   const rsvp = useRef<HTMLElement>(null);
   /** Empty with reduced motion, when there is no wagon. */
@@ -66,7 +68,7 @@ export function Countryside({ names, reply, children }: Props) {
             ref={pinFromCardBottom}
             className="pointer-events-none! sticky top-0 grid min-h-svh grid-cols-1 place-items-center overflow-clip px-5 pb-[31svh] pt-[4svh] *:pointer-events-auto"
           >
-            <RsvpForm names={names} reply={reply} wagon={wagon} />
+            <RsvpForm names={names} reply={reply} snap={snap} wagon={wagon} />
           </div>
         </section>
         {children}

@@ -9,7 +9,9 @@ import { after } from "next/server";
 import { z } from "zod";
 import { auth } from "@/server/auth";
 import { createBroadcast, deliverBroadcast, requeueFailed } from "@/server/broadcasts";
-import { guestEditsInput, saveGuestEdits } from "@/server/guest-table";
+import { discard, guestPhotoFiles, removeGuestPhoto, setGuestPhoto } from "@/server/guest-photos";
+import { guestEditsInput, rowIdInput, saveGuestEdits } from "@/server/guest-table";
+import { explainPhotoError, readPhoto, UNUSABLE_PHOTO } from "@/server/photo-upload";
 import { requireAdmin } from "@/server/require-admin";
 
 export type FormState = { error: string | null };
@@ -44,8 +46,35 @@ export async function addGuest(_previous: FormState, form: FormData): Promise<Fo
 
 export async function removeGuest(id: string): Promise<void> {
   await requireAdmin();
-  await db.delete(guests).where(eq(guests.id, z.uuid().parse(id)));
+  const guestId = z.uuid().parse(id);
+  const files = await guestPhotoFiles(guestId);
+  await db.delete(guests).where(eq(guests.id, guestId));
+  await discard(files);
   revalidatePath("/admin", "layout");
+}
+
+export async function uploadGuestPhoto(rowId: string, form: FormData): Promise<FormState> {
+  await requireAdmin();
+  const person = rowIdInput.parse(rowId);
+  const photo = await readPhoto(form);
+  if (!photo) return { error: UNUSABLE_PHOTO };
+  return changeGuestPhoto(() => setGuestPhoto(person, photo));
+}
+
+export async function deleteGuestPhoto(rowId: string): Promise<FormState> {
+  await requireAdmin();
+  const person = rowIdInput.parse(rowId);
+  return changeGuestPhoto(() => removeGuestPhoto(person));
+}
+
+async function changeGuestPhoto(work: () => Promise<void>): Promise<FormState> {
+  try {
+    await work();
+  } catch (error) {
+    return { error: explainPhotoError(error) };
+  }
+  revalidatePath("/admin/guests");
+  return { error: null };
 }
 
 export async function saveGuests(edits: unknown): Promise<FormState> {

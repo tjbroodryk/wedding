@@ -12,6 +12,7 @@ import {
 } from "@wedding/db";
 import { z } from "zod";
 import { DIETARY_NEEDS } from "@/dietary";
+import { guestPhotoLinker } from "./guest-photos";
 
 export const REPLIES = ["Coming", "Can't come"] as const;
 
@@ -19,6 +20,8 @@ export const REPLIES = ["Coming", "Can't come"] as const;
 export type GuestRow = {
   id: string;
   name: string;
+  /** A link to their photo. */
+  photo: string | null;
   responded: boolean;
   reply: (typeof REPLIES)[number] | null;
   /** Allergies, and anything else that has no column of its own. */
@@ -61,10 +64,11 @@ const needColumns = (needs: DietaryNeed[]) =>
   ) as Record<DietaryNeed, boolean>;
 
 export async function loadGuestRows(): Promise<GuestRow[]> {
-  const [replies, guestList, settings] = await Promise.all([
+  const [replies, guestList, settings, linkPhoto] = await Promise.all([
     db.select().from(rsvps).orderBy(desc(rsvps.createdAt)),
     db.select().from(guests).orderBy(guests.name),
     db.select().from(placeSettings),
+    guestPhotoLinker(),
   ]);
   const historyOf = Map.groupBy(replies, (rsvp) => rsvp.guestId);
   const nameOf = new Map(guestList.map((guest) => [guest.id, guest.name]));
@@ -77,9 +81,10 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       setting,
     ]),
   );
-  const mealFor = (rowId: string) => {
+  const settingsFor = (rowId: string) => {
     const setting = settingFor.get(rowId);
     return {
+      photo: linkPhoto(setting?.photo ?? null),
       starter: setting?.starter ?? null,
       main: setting?.main ?? null,
       dessert: setting?.dessert ?? null,
@@ -106,7 +111,7 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       reply: latest ? replyOf(latest.attending) : null,
       ...needColumns(latest?.dietaryNeeds ?? []),
       dietary: latest?.dietary ?? null,
-      ...mealFor(id),
+      ...settingsFor(id),
       plusOne: guest.partnerOf
         ? null
         : (listedPartner?.id ?? (guest.isPrimary ? "unlisted" : "none")),
@@ -135,13 +140,13 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       reply: "Coming",
       ...needColumns(latest.partnerDietaryNeeds),
       dietary: latest.partnerDietary,
-      ...mealFor(partnerId),
+      ...settingsFor(partnerId),
       plusOne: null,
       unlistedName: null,
       plusOneOf: { rowId: id, name: guest.name },
       answeredBy: sender ?? guest.name,
       change: null,
-      phone: null,
+      phone: latest.partnerPhone,
       optedOut: false,
     };
     return [row, partnerRow];
@@ -157,24 +162,26 @@ const optionalText = z
 
 const REPLY_NEEDED = "A reply can't be blank. Pick Coming or Can't come.";
 
+export const rowIdInput = z.string().transform((id, ctx) => {
+  const guestId = z.uuid().safeParse(id.slice(0, id.indexOf(":")));
+  if (guestId.success) {
+    return {
+      guestId: guestId.data,
+      partnerName: id.slice(id.indexOf(":") + 1),
+    };
+  }
+  ctx.addIssue({
+    code: "custom",
+    message: "That row isn't on the guest list",
+  });
+  return z.NEVER;
+});
+
 export const guestEditsInput = z
   .array(
     z.intersection(
       z.object({
-        rowId: z.string().transform((id, ctx) => {
-          const guestId = z.uuid().safeParse(id.slice(0, id.indexOf(":")));
-          if (guestId.success) {
-            return {
-              guestId: guestId.data,
-              partnerName: id.slice(id.indexOf(":") + 1),
-            };
-          }
-          ctx.addIssue({
-            code: "custom",
-            message: "That row isn't on the guest list",
-          });
-          return z.NEVER;
-        }),
+        rowId: rowIdInput,
       }),
       z.discriminatedUnion("columnId", [
         z.object({
@@ -290,6 +297,7 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
       dietaryNeeds: mergeNeeds(own, before?.dietaryNeeds),
       dietary: "dietary" in own ? own.dietary : before?.dietary,
       partnerName,
+      partnerPhone: partnerName ? before?.partnerPhone : null,
       partnerDietaryNeeds: partnerName
         ? mergeNeeds(partners, before?.partnerDietaryNeeds)
         : [],

@@ -5,7 +5,7 @@ import { type KeyboardEvent, type MouseEvent, useState, useTransition } from "re
 import type { EditablePhoto, PhotoSection } from "@/photos";
 import type { FormState } from "../actions";
 import { deletePhoto, editPhoto, reorderPhotos, uploadPhoto } from "./actions";
-import { shrinkPhoto } from "./shrink-photo";
+import { shrinkPhoto } from "../shrink-photo";
 import { TextButton } from "./text-button";
 
 type Props = { section: PhotoSection; photos: readonly EditablePhoto[] };

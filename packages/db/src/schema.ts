@@ -112,6 +112,8 @@ export const rsvps = pgTable(
     dietary: text("dietary"),
     /** Set when a primary guest brings someone who isn't on the guest list. */
     partnerName: text("partner_name"),
+    /** Their number, in the same form as a guest's. It doesn't let them into the site. */
+    partnerPhone: text("partner_phone"),
     partnerDietaryNeeds: dietaryNeed("partner_dietary_needs").array().notNull().default([]),
     partnerDietary: text("partner_dietary"),
     createdAt: createdAt(),
@@ -120,8 +122,8 @@ export const rsvps = pgTable(
 );
 
 /**
- * What we've recorded about each person's meal, filled in at /admin/guests. It's separate from the
- * RSVP so that a guest who changes their reply keeps their choices.
+ * What we've recorded about each person at /admin/guests: their meal and photo. It's separate from
+ * the RSVP so that a guest who changes their reply keeps them.
  */
 export const placeSettings = pgTable(
   "place_settings",
@@ -135,6 +137,8 @@ export const placeSettings = pgTable(
     main: text("main"),
     dessert: text("dessert"),
     notes: text("notes"),
+    /** The name of a file in the photo bucket. */
+    photo: text("photo"),
     updatedAt: updatedAt(),
   },
   (table) => [primaryKey({ columns: [table.guestId, table.partnerName] })],

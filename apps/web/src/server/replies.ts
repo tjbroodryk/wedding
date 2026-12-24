@@ -2,7 +2,10 @@ import { db, desc, eq, guests, rsvps } from "@wedding/db";
 import { replyNotes } from "@/content";
 import type { Guest } from "./guest-session";
 
-/** Everything the RSVP section needs. It goes to the browser, so it leaves out dietary details. */
+/**
+ * Everything the RSVP section needs. It goes to the browser, so it leaves out dietary details and
+ * phone numbers.
+ */
 export type GuestReply = {
   name: string;
   /** A partner on the guest list, who this guest can answer for. */
@@ -14,6 +17,7 @@ export type GuestReply = {
   partnerAttending: boolean | null;
   /** The unlisted partner they said they're bringing. */
   partnerName: string | null;
+  hasPartnerPhone: boolean;
   hasDietary: boolean;
   partnerHasDietary: boolean;
   /** Set when somebody else sent this guest's latest answer. */
@@ -55,6 +59,7 @@ export async function getGuestReply(guest: Guest): Promise<GuestReply> {
     attending: own?.attending ?? null,
     partnerAttending: partners?.attending ?? null,
     partnerName: partner ? null : (own?.partnerName ?? null),
+    hasPartnerPhone: Boolean(!partner && own?.partnerPhone),
     hasDietary: Boolean(own?.dietaryNeeds.length || own?.dietary),
     partnerHasDietary: Boolean(
       partner

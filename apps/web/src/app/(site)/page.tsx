@@ -13,6 +13,7 @@ import { WrittenText } from "@/components/written-text";
 import { content } from "@/content";
 import { currentGuest } from "@/server/guest-session";
 import { loadPhotos } from "@/server/photos";
+import { loadGuestSnap } from "@/server/guest-photos";
 import { getGuestReply, replyNote } from "@/server/replies";
 import { getWeddingDetails } from "@/server/wedding-details";
 
@@ -28,10 +29,11 @@ export default async function HomePage() {
     );
   }
 
-  const [details, reply, photos] = await Promise.all([
+  const [details, reply, photos, snap] = await Promise.all([
     getWeddingDetails(),
     getGuestReply(guest),
     loadPhotos(),
+    loadGuestSnap(guest.id),
   ]);
   const { date, venue } = details;
   return (
@@ -41,7 +43,7 @@ export default async function HomePage() {
         tagline={tagline}
         letter={{ guest: guest.name, date, venue: venue.name, replyNote: replyNote(reply) }}
       />
-      <Countryside names={names} reply={reply}>
+      <Countryside names={names} reply={reply} snap={snap}>
         <InfoCard
           panels={[
             {

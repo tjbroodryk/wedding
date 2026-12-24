@@ -1,5 +1,5 @@
 import Image from "next/image";
-import branch from "@/assets/branch.webp";
+import flowers from "@/assets/flowers.webp";
 import oakFrame from "@/assets/oak-frame.webp";
 import type { Photo } from "@/photos";
 import { PhotoCarousel } from "./photo-carousel";
@@ -40,14 +40,12 @@ export function InfoPanel({
         <div data-keep-in-view className="h-full p-3 pb-0 md:h-(--card-height) md:p-7">
           {/* The corners stay as they are, and the sides stretch to fit. */}
           <div
-            className="relative size-full border-[0.6rem] bg-paper shadow-[0_0.4rem_1.2rem_rgb(64_36_45/0.35)] md:border-[1.35rem]"
+            className="relative size-full rounded-[0.12rem] border-[0.45rem] shadow-[0_0.3rem_1.4rem_rgb(64_36_45/0.22)] md:rounded-[0.25rem] md:border-[0.9rem]"
             style={{ borderImage: `url(${oakFrame.src}) 60 stretch` }}
           >
-            <div className="absolute inset-1 md:inset-3">
-              <PhotoCarousel label={title} photos={photos} />
-            </div>
-            {/* The frame's shadow on the mount and photo. */}
-            <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0.2rem_0.6rem_rgb(64_36_45/0.4)]" />
+            <PhotoCarousel label={title} photos={photos} />
+            {/* The frame's shadow on the photo. */}
+            <div className="pointer-events-none absolute inset-0 shadow-[inset_0_0.1rem_0.6rem_rgb(64_36_45/0.25)]" />
           </div>
         </div>
       </div>
@@ -55,9 +53,9 @@ export function InfoPanel({
         className={`relative flex min-h-0 flex-col px-9 py-10 text-center font-display text-xl font-medium lg:px-14 lg:text-2xl ${corner ? "pb-36 md:pb-40" : ""} ${fixedHeight ? "" : "justify-center"}`}
       >
         <Image
-          src={branch}
+          src={flowers}
           alt=""
-          className={`pointer-events-none absolute right-0 top-0 w-[18%] md:w-[21%] ${onLeft ? "" : "md:left-0 md:right-auto md:-scale-x-100"}`}
+          className={`pointer-events-none absolute right-1 top-1 w-[17%] md:right-2 md:top-2 ${fixedHeight ? "md:w-[19%]" : "md:w-[30%]"} ${onLeft ? "" : "md:left-2 md:right-auto md:-scale-x-100"}`}
         />
         <div className="relative flex min-h-0 flex-col">
           <SectionHeading>{title}</SectionHeading>

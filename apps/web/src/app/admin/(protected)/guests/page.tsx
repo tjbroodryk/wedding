@@ -23,7 +23,8 @@ export default async function GuestsPage() {
         <>
           <p className="mb-3 text-ink/70">
             Double-click a cell to edit it, or move with the arrow keys and
-            press Enter.
+            press Enter. Only guests with a +1 set here are asked about one when
+            they RSVP.
           </p>
           <GuestGrid rows={rows} />
         </>

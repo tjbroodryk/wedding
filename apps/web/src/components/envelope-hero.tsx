@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRef } from "react";
-import branch from "@/assets/branch.webp";
+import flowers from "@/assets/flowers.webp";
 import envelopePaper from "@/assets/envelope-paper.webp";
 import lining from "@/assets/lining.webp";
 import { gsap, MOTION_OK, ScrollTrigger, SplitText, useGSAP } from "./gsap";
@@ -146,14 +146,14 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
               />
               <div aria-hidden className="absolute inset-[3.5%] border border-gold/60" />
               <Image
-                src={branch}
+                src={flowers}
                 alt=""
-                className="pointer-events-none absolute right-0 top-0 w-[44%]"
+                className="pointer-events-none absolute right-1.5 top-1.5 w-[29%] sm:w-[40%]"
               />
               <Image
-                src={branch}
+                src={flowers}
                 alt=""
-                className="pointer-events-none absolute bottom-0 left-0 w-[44%] rotate-180"
+                className="pointer-events-none absolute bottom-1.5 left-1.5 w-[25%] rotate-180 sm:w-[40%]"
               />
               <h1 className="letter-names relative font-display text-[clamp(3rem,min(14vw,16svh),7.5rem)] font-medium leading-none text-burgundy">
                 {names.join(" & ")}
