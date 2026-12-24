@@ -7,12 +7,6 @@
   --color-sage: #c3cbab;
   --color-sage-deep: #6a7553;
   --color-gold: #b3975f;
-  /* The venue: barley fields and exposed brick. */
-  --color-barley-light: #ecdcb2;
-  --color-barley: #dcbd7a;
-  --color-kraft: #cba862;
-  --color-barley-deep: #b98f4b;
-  --color-brick: #a66a55;
   --font-display: var(--font-cormorant);
   --font-script: var(--font-parisienne);
   --font-sans: var(--font-dm-sans);
@@ -42,6 +36,19 @@
 
 @utility button {
   @apply bg-ink px-5 py-2.5 font-medium text-paper hover:bg-burgundy disabled:opacity-50;
+}
+
+/* The RSVP table in the admin portal. */
+.cotera-griddle {
+  --dg-bg: white;
+  --dg-fg: var(--color-ink);
+  --dg-muted: var(--color-paper);
+  --dg-muted-fg: color-mix(in oklab, var(--color-ink) 70%, white);
+  --dg-border: color-mix(in oklab, var(--color-ink) 25%, white);
+  --dg-accent: var(--color-burgundy);
+  --dg-accent-fg: var(--color-paper);
+  --dg-popover: white;
+  --dg-popover-fg: var(--color-ink);
 }
 
 /* Lays painted watercolour paper over the element's own background colour. */

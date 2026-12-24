@@ -1,0 +1,333 @@
+"use client";
+
+import "@cotera/griddle/style.css";
+import {
+  createDataGridViewModel,
+  DataGrid,
+  type DataGridCellContext,
+  type DataGridCellEdit,
+  type DataGridColumn,
+} from "@cotera/griddle";
+import { createMemoryDataSource } from "@cotera/griddle/memory";
+import { createGridController } from "@cotera/griddle/source";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
+import type { GuestRow } from "@/server/guest-table";
+import { removeGuest, saveGuests } from "../actions";
+
+type Column = DataGridColumn<GuestRow>;
+
+const REPLIES = ["Coming", "Can't come"] satisfies GuestRow["reply"][];
+const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", { dateStyle: "medium" });
+
+/** Column ids are row keys, which is how an edit finds its way back to the row. */
+const column = (
+  id: keyof GuestRow,
+  header: string,
+  options: Partial<Column> = {},
+): Column => ({
+  id,
+  header,
+  type: "text",
+  getValue: (row) => row[id],
+  // Otherwise empty cells say "null".
+  renderCell: ({ value }) => (value === null ? "" : undefined),
+  ...options,
+});
+
+const columns: Column[] = [
+  column("name", "Name", { pinned: "left", width: 170 }),
+  column("responded", "Responded", { type: "boolean", width: 130 }),
+  column("plusOne", "+1", {
+    width: 250,
+    // It holds a guest's id, which means nothing in a sort or a filter.
+    sortable: false,
+    filterable: false,
+    renderCell: (cell) => <PlusOne cell={cell} />,
+  }),
+  column("reply", "Reply", {
+    type: "category",
+    editable: true,
+    getEditOptions: () => REPLIES,
+    width: 130,
+  }),
+  column("dietary", "Dietary", { editable: true, width: 200 }),
+  column("starter", "Starter", { editable: true, width: 150 }),
+  column("main", "Main", { editable: true, width: 150 }),
+  column("dessert", "Dessert", { editable: true, width: 150 }),
+  column("notes", "Notes", { editable: true, width: 220 }),
+  column("phone", "Mobile", { width: 150 }),
+  column("optedOut", "Opted out of texts", { type: "boolean", width: 170 }),
+  column("repliedAt", "Last updated", {
+    type: "timestamp",
+    width: 150,
+    renderCell: ({ row }) =>
+      row.repliedAt ? DATE_FORMAT.format(new Date(row.repliedAt)) : "",
+  }),
+  column("answeredBy", "Answered by", { width: 150 }),
+  column("change", "Changed their mind", { width: 260 }),
+  {
+    id: "remove",
+    header: "Remove",
+    width: 110,
+    sortable: false,
+    filterable: false,
+    getValue: () => null,
+    renderCell: ({ row }) => <RemoveGuest row={row} />,
+  },
+];
+
+type Links = {
+  /** The rows as last saved. */
+  saved: GuestRow[];
+  goTo: (rowId: string) => void;
+};
+const LinksContext = createContext<Links>({ saved: [], goTo: () => {} });
+
+/**
+ * Picks a guest's +1 and jumps to their row. It has its own dropdown, because the grid's can only
+ * offer the same choices on every row.
+ */
+function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
+  const { saved, goTo } = useContext(LinksContext);
+  const { row } = cell;
+  if (row.plusOneOf) {
+    const { rowId, name } = row.plusOneOf;
+    return (
+      <button
+        type="button"
+        className="underline"
+        onKeyDown={keepKeys}
+        onClick={() => goTo(rowId)}
+      >
+        {name}&rsquo;s +1
+      </button>
+    );
+  }
+
+  const savedPlusOne = saved.find((guest) => guest.id === row.id)?.plusOne;
+  const choices = saved.filter(
+    (guest) =>
+      guest.id !== row.id &&
+      (guest.plusOne === "none" || guestIdOf(guest) === savedPlusOne),
+  );
+  const linked = saved.find(
+    (guest) => guest.phone && guestIdOf(guest) === row.plusOne,
+  );
+  const unlisted = saved.find(
+    (guest) =>
+      row.plusOne === "unlisted" &&
+      !guest.phone &&
+      guest.plusOneOf?.rowId === row.id,
+  );
+  const target = linked ?? unlisted;
+  return (
+    <span className="flex items-center gap-2">
+      <select
+        aria-label={`${row.name}'s +1`}
+        value={row.plusOne ?? "none"}
+        onChange={(event) => cell.commands.commitEdit(event.target.value)}
+        className="w-44"
+      >
+        <option value="none">No +1</option>
+        <option value="unlisted">
+          {row.unlistedName
+            ? `${row.unlistedName} (not on the list)`
+            : "Not on the list"}
+        </option>
+        {choices.map((guest) => (
+          <option key={guest.id} value={guestIdOf(guest)}>
+            {guest.name}
+          </option>
+        ))}
+      </select>
+      {target && (
+        <button
+          type="button"
+          aria-label={`Go to ${target.name}`}
+          title={`Go to ${target.name}`}
+          className="px-1"
+          onKeyDown={keepKeys}
+          onClick={() => goTo(target.id)}
+        >
+          &rarr;
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** The grid takes Enter and Space for itself, which would stop them pressing a button in a cell. */
+const keepKeys = (event: React.KeyboardEvent) => event.stopPropagation();
+
+function RemoveGuest({ row }: { row: GuestRow }) {
+  const [pending, startTransition] = useTransition();
+  // An unlisted +1 has no number. They go when their reply changes.
+  if (!row.phone) return "";
+  return (
+    <button
+      type="button"
+      disabled={pending}
+      aria-label={`Remove ${row.name}`}
+      className="underline"
+      onKeyDown={keepKeys}
+      onClick={() => {
+        if (
+          !confirm(
+            `Remove ${row.name}? Their reply and food choices will be deleted too.`,
+          )
+        )
+          return;
+        startTransition(() => removeGuest(guestIdOf(row)));
+      }}
+    >
+      Remove
+    </button>
+  );
+}
+
+const getRowId = (row: GuestRow) => row.id;
+const guestIdOf = (row: GuestRow) => row.id.slice(0, row.id.indexOf(":"));
+
+function createGrid(
+  initialRows: GuestRow[],
+  viewModel: ReturnType<typeof createViewModel>,
+) {
+  let rows = initialRows;
+  const controller = createGridController({
+    source: createMemoryDataSource({ rows: () => rows, columns }),
+    viewModel,
+    getRowId,
+    pageSize: 1000,
+  });
+  return {
+    controller,
+    /** The grid only marks an edited cell, so this puts the new value in it. */
+    show(rowId: DataGridCellEdit["rowId"], columnId: string, value: unknown) {
+      // Both copies: the one on screen, and the one that sorting and filtering start from.
+      rows = rows.map((row) =>
+        row.id === rowId ? { ...row, [columnId]: value } : row,
+      );
+      controller.rowSource.applyPatch({
+        type: "update-cell",
+        rowId,
+        columnId,
+        value,
+      });
+    },
+  };
+}
+
+const createViewModel = () => createDataGridViewModel<GuestRow>({ columns });
+
+export function GuestGrid({ rows }: { rows: GuestRow[] }) {
+  const frame = useRef<HTMLDivElement>(null);
+  const [viewModel] = useState(createViewModel);
+  const [grid, setGrid] = useState<ReturnType<typeof createGrid> | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function goTo(rowId: string) {
+    const index = () =>
+      grid?.controller.rowSource.rows
+        .snapshot()
+        .findIndex((row) => row.id === rowId) ?? -1;
+    if (index() === -1) viewModel.clearFilters();
+    // Gives the grid a moment to bring back anything that was filtered out.
+    requestAnimationFrame(() => {
+      const rowIndex = index();
+      if (rowIndex === -1) return;
+      viewModel.selectOnly(rowId);
+      // The bottom of the table can be below the screen.
+      frame.current?.scrollIntoView({ block: "nearest" });
+      const rowTop = rowIndex * viewModel.rowHeight.snapshot();
+      frame.current
+        ?.querySelector(".overflow-auto")
+        ?.scrollTo({ top: Math.max(0, rowTop - 100) });
+    });
+  }
+
+  // Saving, adding or removing sends new rows. The old grid stays up until the new one has loaded,
+  // so nothing flickers.
+  useEffect(() => {
+    const next = createGrid(rows, viewModel);
+    // Carry over unsaved edits, except to people who have just been removed.
+    const ids = new Set(rows.map(getRowId));
+    const pending = Object.entries(viewModel.pendingEdits.snapshot());
+    const kept = pending.filter(
+      ([, edit]) => edit && ids.has(String(edit.rowId)),
+    );
+    if (kept.length < pending.length)
+      viewModel.pendingEdits.set(Object.fromEntries(kept));
+    for (const [, edit] of kept)
+      if (edit) next.show(edit.rowId, edit.columnId, edit.value);
+    const unsubscribe = next.controller.status.subscribe((status) => {
+      if (status === "ready") setGrid(next);
+    });
+    return () => {
+      unsubscribe();
+      next.controller.dispose();
+    };
+  }, [rows, viewModel]);
+
+  async function save(edits: DataGridCellEdit[]) {
+    setError(null);
+    const result = await saveGuests(
+      edits.map(({ rowId, columnId, value }) => ({
+        rowId,
+        columnId,
+        value: value === null ? null : String(value),
+      })),
+    ).catch(() => ({
+      error: "Couldn't save. Check your connection and try again.",
+    }));
+    if (!result.error) return;
+    setError(result.error);
+    // Tells the grid to keep the edits, so they can be fixed or tried again.
+    throw new Error(result.error);
+  }
+
+  return (
+    <>
+      {error && (
+        <p role="alert" className="mb-3 text-burgundy">
+          {error}
+        </p>
+      )}
+      <div ref={frame} className="h-[70dvh] border-2 border-ink">
+        <LinksContext value={{ saved: rows, goTo }}>
+          {grid && (
+            <DataGrid
+              {...grid.controller.gridProps}
+              viewModel={viewModel}
+              getRowId={getRowId}
+              className="rounded-none"
+              onSelectCell={(cell) => cell.commands.beginEdit()}
+              onCellEdit={({ rowId, columnId, value }) => {
+                grid.show(rowId, columnId, value);
+                // The editor had the focus. Give it to the grid so the arrow keys carry on working.
+                requestAnimationFrame(() => {
+                  if (document.activeElement !== document.body) return;
+                  frame.current
+                    ?.querySelector<HTMLElement>("[role=grid]")
+                    ?.focus();
+                });
+              }}
+              onSaveEdits={save}
+              onRevertEdits={(edits) => {
+                setError(null);
+                for (const edit of edits)
+                  grid.show(edit.rowId, edit.columnId, edit.previousValue);
+              }}
+            />
+          )}
+        </LinksContext>
+      </div>
+    </>
+  );
+}

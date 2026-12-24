@@ -29,6 +29,20 @@
       "when": 1798116726110,
       "tag": "0003_mature_moira_mactaggert",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798118558899,
+      "tag": "0004_breezy_aqueduct",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798120645409,
+      "tag": "0005_silent_psylocke",
+      "breakpoints": true
     }
   ]
 }

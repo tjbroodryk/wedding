@@ -1,111 +1,140 @@
 "use client";
 
-import { startTransition, useActionState, useRef, useState, useTransition } from "react";
-import { findInvitation, type Invitation, type RsvpState, sendRsvp } from "@/app/(site)/actions";
+import { useRouter } from "next/navigation";
+import { startTransition, useActionState, useRef, useState } from "react";
+import { leave, type RsvpState, sendRsvp } from "@/app/(site)/actions";
+import type { GuestReply } from "@/server/replies";
+import { CardButton, CardPaper, ErrorNote, Line } from "./card";
 import { gsap } from "./gsap";
 import { postReply } from "./post-reply";
 import { SectionHeading } from "./section-heading";
 import type { Wagon } from "./spritz-wagon";
-import { TORN_EDGE } from "./torn-edge";
 import { WaxSeal } from "./wax-seal";
 
-const INITIAL: RsvpState = { status: "editing", error: null };
-const CARD =
-  "relative grid grid-cols-1 gap-3 px-7 py-7 font-display text-xl font-medium sm:px-12 sm:text-2xl";
+const INITIAL: RsvpState = { error: null, reply: null };
 
-type Props = { names: readonly string[]; wagon: React.RefObject<Wagon | null> };
+type Props = {
+  names: readonly string[];
+  reply: GuestReply;
+  wagon: React.RefObject<Wagon | null>;
+};
 
-/** Asks for a phone number, then shows a letter with gaps for that guest to fill in. */
-export function RsvpForm({ names, wagon }: Props) {
-  const [found, setFound] = useState<{ phone: string; invitation: Invitation } | null>(null);
-  const greeting = `Dear ${names.join(" & ")},`;
+/** A letter with gaps to fill in, or the guest's answer if they've already sent one. */
+export function RsvpForm({ names, reply: saved, wagon }: Props) {
+  const router = useRouter();
+  const [reply, setReply] = useState(saved);
+  const [editing, setEditing] = useState(!saved.complete);
+  const [justSent, setJustSent] = useState(false);
   return (
     <div className="relative z-10 w-full max-w-2xl">
-      <SectionHeading>RSVP</SectionHeading>
-      {found ? (
-        <ReplyCard {...found} greeting={greeting} wagon={wagon} onNotMe={() => setFound(null)} />
-      ) : (
-        <PhoneCard
-          greeting={greeting}
-          onFound={(phone, invitation) => setFound({ phone, invitation })}
+      <SectionHeading>{editing ? "RSVP" : "Your reply"}</SectionHeading>
+      {editing ? (
+        <ReplyCard
+          reply={reply}
+          greeting={`Dear ${names.join(" & ")},`}
+          wagon={wagon}
+          onSent={(sent) => {
+            setReply(sent);
+            setJustSent(true);
+            setEditing(false);
+            // Updates the note on the letter, which was written by the server.
+            router.refresh();
+          }}
         />
+      ) : (
+        <YourReply reply={reply} justSent={justSent} onChange={() => setEditing(true)} />
       )}
     </div>
   );
 }
 
-function PhoneCard({
-  greeting,
-  onFound,
+function YourReply({
+  reply,
+  justSent,
+  onChange,
 }: {
-  greeting: string;
-  onFound: (phone: string, invitation: Invitation) => void;
+  reply: GuestReply;
+  justSent: boolean;
+  onChange: () => void;
 }) {
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startLookup] = useTransition();
-
-  function submit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const phone = String(new FormData(event.currentTarget).get("phone"));
-    startLookup(async () => {
-      const result = await findInvitation(phone);
-      if ("error" in result) setError(result.error);
-      else onFound(phone, result.invitation);
-    });
-  }
-
+  const glasses = Number(reply.attending) + Number(reply.partnerAttending || reply.partnerName !== null);
   return (
-    <form onSubmit={submit} className={CARD}>
+    <div
+      role="status"
+      className="relative mx-auto grid max-w-xl justify-items-center gap-3 px-8 py-9 text-center font-display"
+    >
       <CardPaper />
-      <Greeting>{greeting}</Greeting>
-      <Line>
-        <span>You have my number, it's</span>
-        <input
-          name="phone"
-          type="tel"
-          aria-label="Your mobile number"
-          aria-describedby="phone-error"
-          placeholder="mobile number"
-          autoComplete="tel"
-          required
-          className="reply-gap min-w-48 font-display! text-xl! tracking-wider"
-        />
-      </Line>
-      <ErrorNote id="phone-error">{error}</ErrorNote>
-      <CardButton disabled={pending}>{pending ? "Looking" : "Find my invitation"}</CardButton>
-    </form>
+      <p className="relative text-4xl font-medium text-burgundy sm:text-5xl">
+        {justSent ? "Thank you" : "Hello"}, {reply.name}
+      </p>
+      <p className="relative text-2xl">{summarise(reply)}</p>
+      {reply.answeredBy && (
+        <p className="relative text-lg">{reply.answeredBy} sent this reply for you.</p>
+      )}
+      {glasses > 0 && <Glasses count={glasses} />}
+      <button
+        type="button"
+        onClick={onChange}
+        className="relative border border-gold px-6 py-2 text-lg font-semibold text-burgundy transition-colors hover:bg-sage"
+      >
+        Something's changed
+      </button>
+      {!justSent && <NotYou name={reply.name} />}
+    </div>
+  );
+}
+
+function summarise({ attending, partner, partnerAttending, partnerName }: GuestReply): string {
+  const other = partner ?? partnerName;
+  const otherComing = partner ? partnerAttending : partnerName !== null;
+  if (attending && other && otherComing) return `You and ${other} are coming. We can't wait!`;
+  if (attending && other) return `You're coming, and we'll miss ${other}.`;
+  if (attending) return "You're coming. We can't wait!";
+  if (otherComing) return `${other} is coming, and we'll miss you.`;
+  return "You can't make it. We'll miss you, and we'll raise a glass to you on the day.";
+}
+
+function NotYou({ name }: { name: string }) {
+  return (
+    <button
+      type="button"
+      onClick={() => startTransition(leave)}
+      className="relative text-base underline underline-offset-4"
+    >
+      Not {name}?
+    </button>
   );
 }
 
 function ReplyCard({
-  phone,
-  invitation,
+  reply,
   greeting,
   wagon,
-  onNotMe,
+  onSent,
 }: {
-  phone: string;
-  invitation: Invitation;
+  reply: GuestReply;
   greeting: string;
   wagon: Props["wagon"];
-  onNotMe: () => void;
+  onSent: (reply: GuestReply) => void;
 }) {
-  const { name, partner, canNamePartner } = invitation;
+  const { name, partner, canNamePartner } = reply;
   const card = useRef<HTMLFormElement>(null);
   const envelope = useRef<SVGSVGElement>(null);
-  const [attending, setAttending] = useState(false);
-  const [partnerAttending, setPartnerAttending] = useState(false);
-  const [partnerName, setPartnerName] = useState("");
+  const [attending, setAttending] = useState(reply.attending);
+  const [partnerAttending, setPartnerAttending] = useState(reply.partnerAttending);
+  const [partnerName, setPartnerName] = useState(reply.partnerName ?? "");
 
   const [state, send, pending] = useActionState(async (previous: RsvpState, form: FormData) => {
     const next = await sendRsvp(previous, form);
-    if (next.status === "sent") {
+    if (next.error === null && next.reply) {
+      const { reply: sent } = next;
       if (wagon.current && card.current && envelope.current) {
         await postReply(
           { card: card.current, envelope: envelope.current, wagon: wagon.current },
-          { petals: next.coming.length > 0 },
+          { petals: Boolean(sent.attending || sent.partnerAttending) },
         );
       }
+      startTransition(() => onSent(sent));
     }
     return next;
   }, INITIAL);
@@ -135,35 +164,31 @@ function ReplyCard({
     );
   }
 
-  if (state.status === "sent") return <ThankYou {...state} />;
-
   const bringing = canNamePartner && attending && partnerName.trim() !== "";
   const glasses = Number(attending) + Number(bringing || partnerAttending);
   return (
     <>
-      <form ref={card} onSubmit={submit} className={CARD}>
+      <form ref={card} onSubmit={submit} className="relative grid grid-cols-1 gap-3 px-7 py-7 font-display text-xl font-medium sm:px-12 sm:text-2xl">
         <CardPaper />
-        <input type="hidden" name="phone" value={phone} />
-        <Greeting focus>{greeting}</Greeting>
+        <Greeting focus={reply.complete}>{greeting}</Greeting>
         <Line>
           <span>
             It's <span className="font-semibold text-burgundy">{name}</span> here.
           </span>
-          <button type="button" onClick={onNotMe} className="text-base underline underline-offset-4">
-            Not you?
-          </button>
+          <NotYou name={name} />
         </Line>
 
         <Answer
           who="I"
           question="Can you come?"
           field="attending"
+          answer={attending}
           onAnswer={(answer) => {
             setAttending(answer);
             thud();
           }}
         />
-        {attending && <Dietary field="dietary" whose="My" />}
+        {attending && <Dietary field="dietary" whose="My" saved={reply.hasDietary} />}
 
         {partner && (
           <>
@@ -171,12 +196,15 @@ function ReplyCard({
               who={partner}
               question={`Can ${partner} come?`}
               field="partnerAttending"
+              answer={partnerAttending}
               onAnswer={(answer) => {
                 setPartnerAttending(answer);
                 thud();
               }}
             />
-            {partnerAttending && <Dietary field="partnerDietary" whose="Their" />}
+            {partnerAttending && (
+              <Dietary field="partnerDietary" whose="Their" saved={reply.partnerHasDietary} />
+            )}
           </>
         )}
 
@@ -194,20 +222,20 @@ function ReplyCard({
                 className="reply-gap"
               />
             </Line>
-            {bringing && <Dietary field="partnerDietary" whose="Their" />}
+            {bringing && (
+              <Dietary
+                field="partnerDietary"
+                whose="Their"
+                saved={reply.partnerHasDietary && partnerName.trim() === reply.partnerName}
+              />
+            )}
           </>
         )}
 
         <ErrorNote>{state.error}</ErrorNote>
         <div className="relative mx-auto flex items-center gap-4">
           <CardButton disabled={pending}>{pending ? "Sending" : "Send reply"}</CardButton>
-          {glasses > 0 && (
-            <span aria-hidden className="flex">
-              {Array.from({ length: glasses }, (_, index) => (
-                <SpritzGlass key={index} />
-              ))}
-            </span>
-          )}
+          {glasses > 0 && <Glasses count={glasses} />}
         </div>
       </form>
       <SmallEnvelope ref={envelope} />
@@ -215,29 +243,12 @@ function ReplyCard({
   );
 }
 
-function ThankYou({ name, coming, missing }: Extract<RsvpState, { status: "sent" }>) {
-  const you = (person?: string) => (person === name ? "you" : person);
-  let message = `We can't wait to see ${you(coming[0])}, and we'll miss ${you(missing[0])}.`;
-  if (missing.length === 0) message = "We can't wait to celebrate with you.";
-  if (coming.length === 0) message = "We'll miss you, and we'll raise a glass to you on the day.";
-  return (
-    <div role="status" className="relative mx-auto max-w-xl px-8 py-10 text-center font-display">
-      <CardPaper />
-      <p className="relative mb-3 text-4xl font-medium text-burgundy sm:text-5xl">
-        Thank you, {name}
-      </p>
-      <p className="relative text-2xl">{message}</p>
-      <p className="relative mt-4 text-lg">Plans changed? Reload the page and reply again.</p>
-    </div>
-  );
-}
-
-/** With `focus`, moves the keyboard and screen readers to the card when it appears. */
-function Greeting({ focus = false, children }: { focus?: boolean; children: React.ReactNode }) {
+/** With `focus`, keyboards and screen readers start here when the card is reopened. */
+function Greeting({ focus, children }: { focus: boolean; children: React.ReactNode }) {
   return (
     <p
       ref={focus ? takeFocus : undefined}
-      tabIndex={focus ? -1 : undefined}
+      tabIndex={-1}
       className="relative font-script text-3xl text-burgundy outline-none"
     >
       {children}
@@ -249,35 +260,22 @@ function takeFocus(element: HTMLElement | null) {
   element?.focus({ preventScroll: true });
 }
 
-function ErrorNote({ id, children }: { id?: string; children: string | null }) {
-  return (
-    children && (
-      <p id={id} role="alert" className="relative text-center text-lg font-semibold text-burgundy">
-        {children}
-      </p>
-    )
-  );
-}
-
-function CardButton({ disabled, children }: { disabled: boolean; children: React.ReactNode }) {
-  return (
-    <button
-      disabled={disabled}
-      className="relative mx-auto mt-1 bg-burgundy px-9 py-2.5 text-lg font-semibold uppercase tracking-[0.16em] text-paper outline outline-gold/70 -outline-offset-4 transition-colors hover:bg-ink disabled:opacity-60"
-    >
-      {children}
-    </button>
-  );
-}
-
-function Dietary({ field, whose }: { field: string; whose: "My" | "Their" }) {
+function Dietary({
+  field,
+  whose,
+  saved,
+}: {
+  field: string;
+  whose: "My" | "Their";
+  saved: boolean;
+}) {
   return (
     <Line>
       <span>{whose} dietary requirements:</span>
       <input
         name={field}
         aria-label={`${whose} dietary requirements`}
-        placeholder="none"
+        placeholder={saved ? "same as before" : "none"}
         maxLength={500}
         className="reply-gap min-w-32"
       />
@@ -289,11 +287,13 @@ function Answer({
   who,
   question,
   field,
+  answer,
   onAnswer,
 }: {
   who: string;
   question: string;
   field: string;
+  answer: boolean | null;
   onAnswer: (attending: boolean) => void;
 }) {
   return (
@@ -306,6 +306,7 @@ function Answer({
         <SealChoice
           field={field}
           value="yes"
+          checked={answer === true}
           wax="burgundy"
           label="will be there!"
           onChoose={() => onAnswer(true)}
@@ -315,6 +316,7 @@ function Answer({
         <SealChoice
           field={field}
           value="no"
+          checked={answer === false}
           wax="sage"
           label="can't make it"
           onChoose={() => onAnswer(false)}
@@ -327,25 +329,12 @@ function Answer({
   );
 }
 
-function CardPaper() {
-  return (
-    <div aria-hidden className="absolute inset-0">
-      <div className="absolute inset-1.5 shadow-[0_0.3rem_1.5rem_rgb(64_36_45/0.28)]" />
-      <div className="paper-wash absolute inset-0 bg-paper" style={{ clipPath: TORN_EDGE }} />
-      <div className="absolute inset-3 border border-gold/60" />
-    </div>
-  );
-}
-
-function Line({ children }: { children: React.ReactNode }) {
-  return <div className="relative flex flex-wrap items-baseline gap-x-2.5 gap-y-1">{children}</div>;
-}
-
 function SealChoice({
   field,
   value,
   wax,
   label,
+  checked,
   onChoose,
   children,
 }: {
@@ -353,6 +342,7 @@ function SealChoice({
   value: "yes" | "no";
   wax: "burgundy" | "sage";
   label: string;
+  checked: boolean;
   onChoose: () => void;
   children: React.ReactNode;
 }) {
@@ -363,6 +353,7 @@ function SealChoice({
         name={field}
         value={value}
         required
+        checked={checked}
         onChange={onChoose}
         className="reply-seal peer sr-only"
       />
@@ -376,6 +367,17 @@ function SealChoice({
         {label}
       </span>
     </label>
+  );
+}
+
+/** One spritz for everyone who's coming. */
+function Glasses({ count }: { count: number }) {
+  return (
+    <span aria-hidden className="relative flex">
+      {Array.from({ length: count }, (_, index) => (
+        <SpritzGlass key={index} />
+      ))}
+    </span>
   );
 }
 

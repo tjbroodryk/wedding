@@ -20,7 +20,7 @@ export function Composer({ broadcastId, recipients }: { broadcastId: string; rec
 
   const allSelected = selected.size === recipients.length;
   return (
-    <form action={action} className="grid gap-5">
+    <form action={action} className="grid max-w-3xl gap-5">
       <input type="hidden" name="id" value={broadcastId} />
       <label className="grid gap-1 text-sm font-medium">
         Message

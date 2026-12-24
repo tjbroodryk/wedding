@@ -1,11 +1,8 @@
-import { SectionHeading } from "./section-heading";
-
 type Props = { date: string; name: string; address: string | null };
 
 export function VenueCard({ date, name, address }: Props) {
   return (
-    <div className="max-w-2xl text-center font-display">
-      <SectionHeading>The venue</SectionHeading>
+    <>
       <p className="text-2xl font-semibold sm:text-3xl">{name}</p>
       {address && <p className="mt-1 whitespace-pre-line text-xl">{address}</p>}
       <p className="mt-2 text-xl">{date}</p>
@@ -19,6 +16,6 @@ export function VenueCard({ date, name, address }: Props) {
           Open in Google Maps
         </a>
       )}
-    </div>
+    </>
   );
 }

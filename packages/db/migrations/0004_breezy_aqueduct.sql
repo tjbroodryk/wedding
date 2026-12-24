@@ -1,0 +1,1 @@
+ALTER TABLE "wedding_details" ADD COLUMN "arrival_time" text;

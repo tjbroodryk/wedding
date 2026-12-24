@@ -1,7 +1,7 @@
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
-import { auth } from "./auth";
+import { auth, isAdmin } from "./auth";
 
 /**
  * Call this in every admin page and server action, not only the layout:
@@ -9,6 +9,6 @@ import { auth } from "./auth";
  */
 export const requireAdmin = cache(async () => {
   const session = await auth.api.getSession({ headers: await headers() });
-  if (!session) redirect("/admin/login");
+  if (!session || !isAdmin(session.user)) redirect("/admin/login");
   return session.user;
 });

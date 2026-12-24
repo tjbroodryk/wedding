@@ -1,21 +1,57 @@
-import { BarleyField } from "@/components/barley-field";
+import { Countryside } from "@/components/countryside";
 import { EnvelopeHero } from "@/components/envelope-hero";
-import { InfoSection } from "@/components/info-section";
-import { RsvpSection } from "@/components/rsvp-section";
+import { Faqs } from "@/components/faqs";
+import { InfoPage, WrittenText } from "@/components/info-page";
+import { PetalButton } from "@/components/petal-button";
+import { Timeline } from "@/components/timeline";
 import { VenueCard } from "@/components/venue-card";
 import { content } from "@/content";
+import { currentGuest } from "@/server/guest-session";
+import { getGuestReply, replyNote } from "@/server/replies";
 import { getWeddingDetails } from "@/server/wedding-details";
 
 export default async function HomePage() {
-  const { date, venueName, venueAddress, info } = await getWeddingDetails();
+  const guest = await currentGuest();
+  const { names, tagline } = content;
+  // Nothing below the envelope is sent to anyone who isn't on the guest list.
+  if (!guest) {
+    return (
+      <main className="overflow-x-clip">
+        <EnvelopeHero names={names} tagline={tagline} letter={null} />
+      </main>
+    );
+  }
+
+  const [details, reply] = await Promise.all([getWeddingDetails(), getGuestReply(guest)]);
+  const { date, venueName } = details;
   return (
     <main className="overflow-x-clip">
-      <EnvelopeHero names={content.names} tagline={content.tagline} date={date} venue={venueName} />
-      <RsvpSection names={content.names} />
-      <BarleyField>
-        <VenueCard date={date} name={venueName} address={venueAddress} />
-      </BarleyField>
-      <InfoSection info={info} />
+      <EnvelopeHero
+        names={names}
+        tagline={tagline}
+        letter={{ guest: guest.name, date, venue: venueName, replyNote: replyNote(reply) }}
+      />
+      <Countryside names={names} reply={reply}>
+        <InfoPage id="venue" title="The venue">
+          <VenueCard date={date} name={venueName} address={details.venueAddress} />
+        </InfoPage>
+        <InfoPage id="day" title="The day">
+          <Timeline date={date} arrivalTime={details.arrivalTime} events={details.timeline} />
+        </InfoPage>
+        <InfoPage id="stay" title="Where to stay">
+          <WrittenText>{details.stay}</WrittenText>
+        </InfoPage>
+        <InfoPage id="transport" title="Getting there">
+          <WrittenText>{details.travel}</WrittenText>
+        </InfoPage>
+        <Faqs faqs={details.faqs} />
+        <InfoPage id="gifts" title="Gifts">
+          <WrittenText>{details.gifts}</WrittenText>
+          <div className="mt-8">
+            <PetalButton />
+          </div>
+        </InfoPage>
+      </Countryside>
     </main>
   );
 }

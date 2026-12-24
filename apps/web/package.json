@@ -6,10 +6,10 @@
     "dev": "bun --env-file=../../.env --bun next dev",
     "build": "bun --env-file=../../.env --bun next build",
     "start": "bun --env-file=../../.env --bun next start",
-    "typecheck": "bun --bun next typegen && bun check",
-    "admin:create": "bun --env-file=../../.env scripts/create-admin.ts"
+    "typecheck": "bun --bun next typegen && bun check"
   },
   "dependencies": {
+    "@cotera/griddle": "^0.1.0-beta.0",
     "@gsap/react": "^2.1.2",
     "@wedding/db": "workspace:*",
     "@wedding/sms": "workspace:*",

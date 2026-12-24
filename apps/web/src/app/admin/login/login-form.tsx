@@ -1,52 +1,41 @@
 "use client";
 
 import { createAuthClient } from "better-auth/react";
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 const authClient = createAuthClient();
 
-export function LoginForm() {
-  const router = useRouter();
-  const [error, setError] = useState<string | null>(null);
+export function LoginForm({ rejected }: { rejected: boolean }) {
+  const [error, setError] = useState(
+    rejected ? "That didn't work. Only the wedding Google account can sign in." : null,
+  );
   const [pending, setPending] = useState(false);
 
-  async function signIn(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
+  async function signIn() {
     setPending(true);
     setError(null);
-    const result = await authClient.signIn.email({
-      email: String(form.get("email")),
-      password: String(form.get("password")),
+    const result = await authClient.signIn.social({
+      provider: "google",
+      callbackURL: "/admin/guests",
+      errorCallbackURL: "/admin/login",
     });
-    setPending(false);
+    // Otherwise the browser is already on its way to Google.
     if (result.error) {
-      setError(result.error.message ?? "Couldn't sign in");
-      return;
+      setPending(false);
+      setError("Google sign-in isn't available right now.");
     }
-    router.push("/admin/guests");
-    router.refresh();
   }
 
   return (
-    <form method="post" onSubmit={signIn} className="grid gap-4">
-      <label className="grid gap-1 text-sm font-medium">
-        Email
-        <input name="email" type="email" autoComplete="username" required className="field" />
-      </label>
-      <label className="grid gap-1 text-sm font-medium">
-        Password
-        <input name="password" type="password" autoComplete="current-password" required className="field" />
-      </label>
+    <div className="grid gap-4">
       {error && (
         <p role="alert" className="text-burgundy">
           {error}
         </p>
       )}
-      <button disabled={pending} className="button">
-        Sign in
+      <button type="button" onClick={signIn} disabled={pending} className="button">
+        Sign in with Google
       </button>
-    </form>
+    </div>
   );
 }

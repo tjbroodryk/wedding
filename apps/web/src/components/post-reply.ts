@@ -6,7 +6,7 @@ export async function postReply(
   { card, envelope, wagon }: { card: HTMLElement; envelope: SVGSVGElement; wagon: Wagon },
   { petals }: { petals: boolean },
 ) {
-  wagon.waitForReply();
+  await wagon.waitForReply();
 
   gsap.set(envelope, { xPercent: -50, yPercent: -50 });
   await gsap

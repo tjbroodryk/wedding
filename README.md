@@ -12,9 +12,8 @@ Needs Bun 1.5+ and Docker.
 
 ```bash
 bun install
-cp .env.example .env        # then fill in BETTER_AUTH_SECRET
+cp .env.example .env        # then fill it in
 bun run dev                 # http://localhost:3000
-bun run admin:create you@example.com "Your Name"   # once, in a second terminal
 ```
 
 `bun run dev` also starts Postgres (on localhost:5433) if it isn't running and applies new migrations.
@@ -24,6 +23,16 @@ After editing `packages/db/src/schema.ts`, run `bun run db:generate` and then `b
 
 The date, venue and guest information are edited at `/admin/details` and kept in the database.
 Names and other fixed wording live in `apps/web/src/content.ts`.
+
+## Signing in to the admin portal
+
+`/admin` only accepts Google sign-in, and only from the address in `ADMIN_EMAIL`.
+
+1. In [Google Cloud](https://console.cloud.google.com/auth/clients), create an OAuth client of type "Web application".
+2. Add `<APP_URL>/api/auth/callback/google` as an authorised redirect URI, once for each `APP_URL` you use.
+3. Put the client's ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then restart the server.
+
+While the Google app is in testing mode, add `ADMIN_EMAIL` as a test user.
 
 ## Texting guests
 

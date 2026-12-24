@@ -59,7 +59,7 @@ export function SpritzWagon() {
 
 export type Wagon = ReturnType<typeof driveWagon>;
 
-/** Places on the road, as a share of the way from the left end to the right. He never leaves it. */
+/** Places on the road, as a share of the way from the left end to the right. */
 const LEFT_END = 0;
 const MIDDLE = 0.5;
 const RIGHT_END = 1;
@@ -67,7 +67,8 @@ const RIGHT_END = 1;
 /**
  * Fred follows the scroll from the right end to the middle, which leaves him room to drive on
  * once he has a reply to deliver. After that, scrolling moves him along the whole road. Each click
- * sends him the other way, reversing or driving forward, and he always faces left.
+ * sends him the other way, reversing or driving forward, and he always faces left. He drives
+ * off before the page moves on from the RSVP.
  */
 export function driveWagon(road: HTMLElement) {
   const wagon = road.querySelector<HTMLButtonElement>(".spritz-wagon")!;
@@ -75,12 +76,19 @@ export function driveWagon(road: HTMLElement) {
   const toPixels = (place: number) =>
     EDGE_GAP + place * (road.clientWidth - wagon.offsetWidth - 2 * EDGE_GAP);
 
+  /** The place where he is just past the left edge of the screen. */
+  const outOfSight = () => {
+    const roadLength = toPixels(RIGHT_END) - toPixels(LEFT_END);
+    return -(wagon.offsetWidth + 2 * EDGE_GAP) / roadLength;
+  };
+
   let goal = RIGHT_END;
   let x = toPixels(goal);
   let reversing = false;
   /** Waiting for a reply to be posted through the hatch. */
   let waiting = false;
   let scrolled = 0;
+  let left = 0;
   /** Where he is along the road when the page has scrolled as far as `scrolledBy`. */
   let farthest = { place: MIDDLE, scrolledBy: 1 };
   let wheelAngle = 0;
@@ -124,6 +132,18 @@ export function driveWagon(road: HTMLElement) {
         trail?.kill();
       },
     });
+    return drive;
+  }
+
+  function moveWithPage() {
+    if (waiting) return;
+    const share = Math.min(scrolled / farthest.scrolledBy, 1);
+    const onRoad = gsap.utils.interpolate(RIGHT_END, farthest.place, share);
+    const place = gsap.utils.interpolate(onRoad, outOfSight(), left);
+    // Already on his way there, perhaps with a reply, so don't hurry him.
+    if (place === goal) return;
+    reversing = toPixels(place) > x;
+    driveTo(place, 0.6);
   }
 
   /** Where a point in the painting is on the screen right now. */
@@ -144,20 +164,21 @@ export function driveWagon(road: HTMLElement) {
   wagon.addEventListener("click", onClick);
 
   return {
-    /** Moves with the page. `progress` runs from 0 to 1 through the section. */
+    /** Moves with the page. `progress` runs from 0 to 1 through the RSVP section. */
     followScroll(progress: number) {
       scrolled = progress;
-      if (waiting) return;
-      const share = Math.min(progress / farthest.scrolledBy, 1);
-      const place = gsap.utils.interpolate(RIGHT_END, farthest.place, share);
-      // Already on his way there, perhaps with a reply, so don't hurry him.
-      if (place === goal) return;
-      reversing = toPixels(place) > x;
-      driveTo(place, 0.6);
+      moveWithPage();
     },
-    /** Stops for a reply. Always follow with `deliver`. */
-    waitForReply() {
+    /** Drives off to the left before the RSVP scrolls away. `progress` is 1 once he's out of sight. */
+    leaveWithScroll(progress: number) {
+      left = progress;
+      wagon.inert = progress === 1;
+      moveWithPage();
+    },
+    /** Stops for a reply, coming back first if he has driven off. Always follow with `deliver`. */
+    async waitForReply() {
       waiting = true;
+      if (left > 0) await driveTo(MIDDLE, 0.9);
       drive?.pause();
       bounce.pause();
     },
@@ -167,8 +188,9 @@ export function driveWagon(road: HTMLElement) {
       waiting = false;
       // From here, scrolling back brings him all the way back from the left end.
       farthest = { place: LEFT_END, scrolledBy: Math.max(scrolled, 0.1) };
-      reversing = x < toPixels(MIDDLE / 2);
-      driveTo(reversing ? RIGHT_END : LEFT_END);
+      reversing = left === 0 && x < toPixels(MIDDLE / 2);
+      const onwards = gsap.utils.interpolate(LEFT_END, outOfSight(), left);
+      void driveTo(reversing ? RIGHT_END : onwards);
       if (!petals) return;
       puffPetals(onScreen(EXHAUST));
       trail = gsap.to({}, {
@@ -179,7 +201,7 @@ export function driveWagon(road: HTMLElement) {
     },
     /** Keeps his place on the road after the window changes size. */
     remeasure() {
-      if (!waiting) driveTo(goal, 0.6);
+      if (!waiting) driveTo(left === 1 ? outOfSight() : goal, 0.6);
     },
     stop() {
       wagon.removeEventListener("click", onClick);

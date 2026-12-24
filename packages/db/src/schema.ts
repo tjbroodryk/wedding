@@ -6,6 +6,7 @@ import {
   integer,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uuid,
@@ -105,12 +106,35 @@ export const rsvps = pgTable(
   (table) => [index("rsvps_guest_id_created_at_idx").on(table.guestId, table.createdAt)],
 );
 
+/**
+ * What we've recorded about each person's meal, filled in at /admin/guests. It's separate from the
+ * RSVP so that a guest who changes their reply keeps their choices.
+ */
+export const placeSettings = pgTable(
+  "place_settings",
+  {
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    /** Blank for the guest, or the name of the partner they're bringing who isn't on the list. */
+    partnerName: text("partner_name").notNull().default(""),
+    starter: text("starter"),
+    main: text("main"),
+    dessert: text("dessert"),
+    notes: text("notes"),
+    updatedAt: updatedAt(),
+  },
+  (table) => [primaryKey({ columns: [table.guestId, table.partnerName] })],
+);
+
 /** A single row, edited in the admin portal. Anything null shows as "to be confirmed". */
 export const weddingDetails = pgTable("wedding_details", {
   id: integer("id").primaryKey().default(1),
   weddingDate: date("wedding_date", { mode: "string" }),
   venueName: text("venue_name"),
   venueAddress: text("venue_address"),
+  /** When guests should get there, e.g. "13:30". */
+  arrivalTime: text("arrival_time"),
   schedule: text("schedule"),
   travel: text("travel"),
   stay: text("stay"),

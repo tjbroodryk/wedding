@@ -1,6 +1,6 @@
 "use server";
 
-import { and, db, eq, guests, isNull, ne, weddingDetails } from "@wedding/db";
+import { db, eq, guests, weddingDetails } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -9,6 +9,7 @@ import { after } from "next/server";
 import { z } from "zod";
 import { auth } from "@/server/auth";
 import { createBroadcast, deliverBroadcast, requeueFailed } from "@/server/broadcasts";
+import { guestEditsInput, saveGuestEdits } from "@/server/guest-table";
 import { requireAdmin } from "@/server/require-admin";
 
 export type FormState = { error: string | null };
@@ -47,34 +48,13 @@ export async function removeGuest(id: string): Promise<void> {
   revalidatePath("/admin", "layout");
 }
 
-const repliesForInput = z.union([z.literal("self"), z.literal("unlisted"), z.uuid()]);
-
-/** Sets who a guest can RSVP for: only themselves, an unlisted partner, or another guest. */
-export async function setRepliesFor(guestId: string, form: FormData): Promise<void> {
+export async function saveGuests(edits: unknown): Promise<FormState> {
   await requireAdmin();
-  const id = z.uuid().parse(guestId);
-  const repliesFor = repliesForInput.parse(form.get("repliesFor"));
-  await db.transaction(async (tx) => {
-    await tx.update(guests).set({ partnerOf: null }).where(eq(guests.partnerOf, id));
-    await tx
-      .update(guests)
-      .set({ isPrimary: repliesFor !== "self" })
-      .where(and(eq(guests.id, id), isNull(guests.partnerOf)));
-    if (repliesFor === "self" || repliesFor === "unlisted") return;
-    // Skips anyone who is already a primary guest or somebody else's partner.
-    await tx
-      .update(guests)
-      .set({ partnerOf: id })
-      .where(
-        and(
-          eq(guests.id, repliesFor),
-          ne(guests.id, id),
-          eq(guests.isPrimary, false),
-          isNull(guests.partnerOf),
-        ),
-      );
-  });
-  revalidatePath("/admin", "layout");
+  const input = guestEditsInput.safeParse(edits);
+  if (!input.success) return { error: firstIssue(input.error) };
+  const error = await saveGuestEdits(input.data);
+  if (!error) revalidatePath("/admin", "layout");
+  return { error };
 }
 
 const optionalText = z
@@ -87,6 +67,7 @@ const detailsInput = z.object({
   weddingDate: z.union([z.iso.date(), z.literal("").transform(() => null)]),
   venueName: optionalText,
   venueAddress: optionalText,
+  arrivalTime: optionalText,
   schedule: optionalText,
   travel: optionalText,
   stay: optionalText,

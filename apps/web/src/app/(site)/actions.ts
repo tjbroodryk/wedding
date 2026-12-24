@@ -3,37 +3,30 @@
 import { db, eq, guests, rsvps } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { z } from "zod";
+import { currentGuest, forgetGuest, rememberGuest } from "@/server/guest-session";
+import { getGuestReply, type GuestReply, latestRsvp, listedPartner } from "@/server/replies";
 
-/** Who a phone number can answer for. */
-export type Invitation = {
-  name: string;
-  /** A partner who is on the guest list. */
-  partner: string | null;
-  /** Can bring a partner who isn't on the guest list. */
-  canNamePartner: boolean;
-};
+export type EntryState = { error: string | null; phone: string };
 
-export type LookupResult = { invitation: Invitation } | { error: string };
+/** Lets a guest in by their mobile number. Setting the cookie makes Next send the full page back. */
+export async function enter(_previous: EntryState, form: FormData): Promise<EntryState> {
+  const typed = String(form.get("phone") ?? "");
+  const phone = normalizePhone(typed);
+  if (!phone) return { error: "That mobile number doesn't look right", phone: typed };
+  const [guest] = await db.select({ id: guests.id }).from(guests).where(eq(guests.phone, phone));
+  if (!guest) {
+    return {
+      error:
+        "We can't find that number on the guest list. Try the mobile number you gave us, or drop us a message.",
+      phone: typed,
+    };
+  }
+  await rememberGuest(guest.id);
+  return { error: null, phone: "" };
+}
 
-export type RsvpState =
-  | { status: "editing"; error: string | null }
-  | { status: "sent"; name: string; coming: string[]; missing: string[] };
-
-const NOT_A_NUMBER = "That mobile number doesn't look right";
-const NOT_INVITED =
-  "We can't find that number on the guest list. Try the mobile number you gave us, or drop us a message.";
-
-export async function findInvitation(phone: string): Promise<LookupResult> {
-  const found = await lookUp(phone);
-  if ("error" in found) return found;
-  const { guest, partner } = found;
-  return {
-    invitation: {
-      name: guest.name,
-      partner: partner?.name ?? null,
-      canNamePartner: guest.isPrimary && !partner,
-    },
-  };
+export async function leave(): Promise<void> {
+  await forgetGuest();
 }
 
 const optionalText = z
@@ -53,11 +46,11 @@ const rsvpInput = z.object({
   partnerDietary: optionalText,
 });
 
+export type RsvpState = { error: string } | { error: null; reply: GuestReply | null };
+
 export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<RsvpState> {
-  // Looked up again here, because the browser could send anything.
-  const found = await lookUp(form.get("phone"));
-  if ("error" in found) return { status: "editing", error: found.error };
-  const { guest, partner } = found;
+  const guest = await currentGuest();
+  if (!guest) return { error: "Please reload the page and enter your number again" };
 
   const input = rsvpInput.safeParse({
     attending: form.get("attending") ?? undefined,
@@ -65,58 +58,45 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
     partnerName: form.get("partnerName"),
     partnerDietary: form.get("partnerDietary"),
   });
-  if (!input.success) return editing(input.error);
+  if (!input.success) return { error: firstIssue(input.error) };
   const { attending, dietary, partnerDietary } = input.data;
+
+  const partner = await listedPartner(guest);
+  const before = await latestRsvp(guest.id);
   const partnerName = guest.isPrimary && !partner && attending ? input.data.partnerName : null;
 
+  // The form never shows earlier dietary notes, so a blank box means "same as before".
   const replies: (typeof rsvps.$inferInsert)[] = [
     {
       guestId: guest.id,
       sentBy: guest.id,
       attending,
-      dietary: attending ? dietary : null,
+      dietary: attending ? (dietary ?? before?.dietary) : null,
       partnerName,
-      partnerDietary: partnerName ? partnerDietary : null,
+      partnerDietary:
+        partnerName &&
+        (partnerDietary ?? (before?.partnerName === partnerName ? before.partnerDietary : null)),
     },
   ];
-  const coming = attending ? [guest.name] : [];
-  const missing = attending ? [] : [guest.name];
-  if (partnerName) coming.push(partnerName);
 
   if (partner) {
     const partnerAnswer = answer(`Please let us know if ${partner.name} can come`).safeParse(
       form.get("partnerAttending") ?? undefined,
     );
-    if (!partnerAnswer.success) return editing(partnerAnswer.error);
+    if (!partnerAnswer.success) return { error: firstIssue(partnerAnswer.error) };
+    const partnerBefore = await latestRsvp(partner.id);
     replies.push({
       guestId: partner.id,
       sentBy: guest.id,
       attending: partnerAnswer.data,
-      dietary: partnerAnswer.data ? partnerDietary : null,
+      dietary: partnerAnswer.data ? (partnerDietary ?? partnerBefore?.dietary) : null,
     });
-    (partnerAnswer.data ? coming : missing).push(partner.name);
   }
 
   await db.insert(rsvps).values(replies);
-  return { status: "sent", name: guest.name, coming, missing };
+  return { error: null, reply: await getGuestReply(guest) };
 }
 
-type Guest = typeof guests.$inferSelect;
-
-/** Finds the guest with this number, and the listed partner they can answer for, if any. */
-async function lookUp(
-  input: unknown,
-): Promise<{ error: string } | { guest: Guest; partner: Guest | undefined }> {
-  const phone = typeof input === "string" ? normalizePhone(input) : null;
-  if (!phone) return { error: NOT_A_NUMBER };
-  const [guest] = await db.select().from(guests).where(eq(guests.phone, phone));
-  if (!guest) return { error: NOT_INVITED };
-  const [partner] = guest.isPrimary
-    ? await db.select().from(guests).where(eq(guests.partnerOf, guest.id))
-    : [];
-  return { guest, partner };
-}
-
-function editing(error: z.ZodError): RsvpState {
-  return { status: "editing", error: error.issues[0]?.message ?? "Please check the form" };
+function firstIssue(error: z.ZodError): string {
+  return error.issues[0]?.message ?? "Please check the form";
 }
