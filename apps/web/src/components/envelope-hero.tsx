@@ -7,7 +7,9 @@ import envelopePaper from "@/assets/envelope-paper.webp";
 import lining from "@/assets/lining.webp";
 import { gsap, MOTION_OK, SplitText, useGSAP } from "./gsap";
 import { Signpost } from "./signpost";
+import { TORN_EDGE } from "./torn-edge";
 import { driftValley, Valley } from "./valley";
+import { WaxSeal } from "./wax-seal";
 
 type Props = {
   names: readonly string[];
@@ -19,7 +21,6 @@ type Props = {
 const ENVELOPE_SIZE = "aspect-3/2 w-[min(86vw,36rem,90svh)]";
 /** The same 12-unit curve as the flap, on the 300 by 200 drawing. */
 const ROUNDED = "rounded-[4%/6%]";
-const TORN_EDGE = tornEdge();
 const FLAP = "M12 0H288A12 12 0 0 1 296.100 3.200L158 116Q150 122 142 116L3.900 3.200A12 12 0 0 1 12 0Z";
 
 /** A sealed envelope that opens as you scroll, until the letter inside fills the screen. */
@@ -190,7 +191,21 @@ export function EnvelopeHero({ names, tagline, date, venue }: Props) {
                 className="flap-lining invisible"
               />
             </svg>
-            <WaxSeal initials={names.map((name) => name[0]).join(" & ")} />
+            <WaxSeal
+              wax="gold"
+              className="wax-seal absolute left-1/2 top-[58%] w-[19%] -translate-x-1/2 -translate-y-1/2"
+            >
+              <text
+                x="50"
+                y="59"
+                textAnchor="middle"
+                fontSize="27"
+                fontWeight="600"
+                className="font-display"
+              >
+                {names.map((name) => name[0]).join(" & ")}
+              </text>
+            </WaxSeal>
           </div>
         </div>
 
@@ -206,27 +221,6 @@ export function EnvelopeHero({ names, tagline, date, venue }: Props) {
   );
 }
 
-/** A slightly uneven outline, like handmade paper. Fixed, so the server and browser agree. */
-function tornEdge() {
-  const steps = 48;
-  const points: string[] = [];
-  for (let side = 0; side < 4; side++) {
-    for (let step = 0; step < steps; step++) {
-      const along = (step / steps) * 100;
-      const nibble = ((side * 31 + step * step * 7 + step * 13) % 11) / 18;
-      const corners: [number, number][] = [
-        [along, nibble],
-        [100 - nibble, along],
-        [100 - along, 100 - nibble],
-        [nibble, 100 - along],
-      ];
-      const [x, y] = corners[side]!;
-      points.push(`${x.toFixed(2)}% ${y.toFixed(2)}%`);
-    }
-  }
-  return `polygon(${points.join(",")})`;
-}
-
 /** Fills SVG shapes with a painted sheet of paper, sized to the envelope's 300 by 200 drawing. */
 function PaperPattern({ id, src }: { id: string; src: string }) {
   return (
@@ -238,53 +232,6 @@ function PaperPattern({ id, src }: { id: string; src: string }) {
         preserveAspectRatio="xMidYMid slice"
       />
     </pattern>
-  );
-}
-
-function WaxSeal({ initials }: { initials: string }) {
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="wax-seal absolute left-1/2 top-[58%] w-[19%] -translate-x-1/2 -translate-y-1/2 overflow-visible drop-shadow-[0_3px_4px_rgb(58_26_36/0.35)]"
-    >
-      <radialGradient id="wax" cx="38%" cy="32%" r="75%">
-        <stop offset="0" stopColor="#dcc48c" />
-        <stop offset="0.55" stopColor="#b99a5c" />
-        <stop offset="1" stopColor="#8f7340" />
-      </radialGradient>
-      {/* An uneven rim, the way wax spreads under a stamp. */}
-      <path
-        d="M50 3C62 1 70 8 79 13S95 27 96 40 100 60 94 71 83 91 69 94 49 100 37 96 13 88 8 75 0 56 4 43 9 22 21 14 38 5 50 3Z"
-        fill="url(#wax)"
-      />
-      <circle
-        cx="50"
-        cy="50"
-        r="35"
-        fill="#b3945a"
-        stroke="#6f5729"
-        strokeOpacity="0.55"
-        strokeWidth="1.500"
-      />
-      <path
-        d="M22 71A35 35 0 0 0 78 71"
-        fill="none"
-        stroke="#f1dfb0"
-        strokeOpacity="0.6"
-        strokeWidth="1.500"
-      />
-      <text
-        x="50"
-        y="59"
-        textAnchor="middle"
-        fontSize="27"
-        fontWeight="600"
-        fill="#5f4820"
-        className="font-display"
-      >
-        {initials}
-      </text>
-    </svg>
   );
 }
 

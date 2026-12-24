@@ -1,4 +1,5 @@
 import {
+  type AnyPgColumn,
   boolean,
   date,
   index,
@@ -24,6 +25,12 @@ export const guests = pgTable("guests", {
   name: text("name").notNull(),
   /** E.164, e.g. +447700900123. */
   phone: text("phone").notNull().unique(),
+  /** Can answer the RSVP for a partner as well, whether or not the partner is on this list. */
+  isPrimary: boolean("is_primary").notNull().default(false),
+  /** The primary guest who can answer for this one. */
+  partnerOf: uuid("partner_of")
+    .unique()
+    .references((): AnyPgColumn => guests.id, { onDelete: "set null" }),
   /** Set when the guest replies STOP. They must never be texted while this is set. */
   smsOptedOutAt: timestamptz("sms_opted_out_at"),
   createdAt: createdAt(),
@@ -78,22 +85,24 @@ export const smsReplies = pgTable("sms_replies", {
   receivedAt: timestamptz("received_at").notNull().defaultNow(),
 });
 
-/** One row per reply sent. People can answer again, and the newest row for a phone number wins. */
+/** A guest's answer. They can answer again, and the newest row for each guest wins. */
 export const rsvps = pgTable(
   "rsvps",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    name: text("name").notNull(),
-    /** E.164, so it can be matched to the guest list. */
-    phone: text("phone").notNull(),
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    /** Who filled in the form: the guest, or the primary guest answering for them. */
+    sentBy: uuid("sent_by").references(() => guests.id, { onDelete: "set null" }),
     attending: boolean("attending").notNull(),
-    /** Everyone this reply covers, including the sender. Zero when they can't come. */
-    partySize: integer("party_size").notNull(),
-    partyNames: text("party_names"),
     dietary: text("dietary"),
+    /** Set when a primary guest brings someone who isn't on the guest list. */
+    partnerName: text("partner_name"),
+    partnerDietary: text("partner_dietary"),
     createdAt: createdAt(),
   },
-  (table) => [index("rsvps_phone_created_at_idx").on(table.phone, table.createdAt)],
+  (table) => [index("rsvps_guest_id_created_at_idx").on(table.guestId, table.createdAt)],
 );
 
 /** A single row, edited in the admin portal. Anything null shows as "to be confirmed". */

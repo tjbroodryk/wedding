@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
-import { Cormorant, DM_Sans, WindSong } from "next/font/google";
+import { Cormorant, DM_Sans, Parisienne } from "next/font/google";
 import { content } from "@/content";
 import "./globals.css";
 
-const windSong = WindSong({ weight: "500", subsets: ["latin"], variable: "--font-windsong" });
+const parisienne = Parisienne({ weight: "400", subsets: ["latin"], variable: "--font-parisienne" });
 const cormorant = Cormorant({
   subsets: ["latin"],
   style: ["normal", "italic"],
@@ -25,7 +25,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${windSong.variable} ${cormorant.variable} ${dmSans.variable}`}
+      className={`${parisienne.variable} ${cormorant.variable} ${dmSans.variable}`}
     >
       <body>{children}</body>
     </html>

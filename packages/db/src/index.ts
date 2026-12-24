@@ -15,4 +15,4 @@ const globalForDb = globalThis as typeof globalThis & { weddingDb?: ReturnType<t
 export const db = (globalForDb.weddingDb ??= connect());
 
 export * from "./schema";
-export { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+export { and, count, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";

@@ -10,6 +10,7 @@ const REAR_AXLE_X = 724;
 const WHEEL_RADIUS = 66;
 const HUBCAP_RADIUS = 37;
 const EXHAUST = { x: 866, y: 418 };
+const HATCH = { x: 510, y: 200 };
 const EDGE_GAP = 12;
 
 /** Fred, the three-wheeled bar. He always faces left. Clicking him switches between forward and reverse. */
@@ -56,19 +57,36 @@ export function SpritzWagon() {
   );
 }
 
+export type Wagon = ReturnType<typeof driveWagon>;
+
+/** Places on the road, as a share of the way from the left end to the right. He never leaves it. */
+const LEFT_END = 0;
+const MIDDLE = 0.5;
+const RIGHT_END = 1;
+
 /**
- * Drives the wagon in from the right and parks him at the far side, still in view.
- * Each click sends him the other way, reversing or driving forward, until he parks again.
- * Nothing moves until `resume` is called, when the road comes into view.
+ * Fred follows the scroll from the right end to the middle, which leaves him room to drive on
+ * once he has a reply to deliver. After that, scrolling moves him along the whole road. Each click
+ * sends him the other way, reversing or driving forward, and he always faces left.
  */
 export function driveWagon(road: HTMLElement) {
   const wagon = road.querySelector<HTMLButtonElement>(".spritz-wagon")!;
   const wheels = wagon.querySelectorAll(".wagon-wheel");
+  const toPixels = (place: number) =>
+    EDGE_GAP + place * (road.clientWidth - wagon.offsetWidth - 2 * EDGE_GAP);
 
+  let goal = RIGHT_END;
+  let x = toPixels(goal);
   let reversing = false;
-  let x = road.clientWidth;
+  /** Waiting for a reply to be posted through the hatch. */
+  let waiting = false;
+  let scrolled = 0;
+  /** Where he is along the road when the page has scrolled as far as `scrolledBy`. */
+  let farthest = { place: MIDDLE, scrolledBy: 1 };
   let wheelAngle = 0;
   let drive: gsap.core.Tween | undefined;
+  /** Petals streaming from the exhaust while he delivers a reply. */
+  let trail: gsap.core.Tween | undefined;
 
   gsap.set(wagon, { x });
   const bounce = gsap.to(wagon.querySelector(".wagon-body"), {
@@ -80,16 +98,18 @@ export function driveWagon(road: HTMLElement) {
     paused: true,
   });
 
-  function setOff() {
-    drive?.kill();
-    bounce.play();
-    const parkedRight = road.clientWidth - wagon.offsetWidth - EDGE_GAP;
-    const target = reversing ? parkedRight : EDGE_GAP;
+  /** Without a duration, he drives at his usual speed. */
+  function driveTo(place: number, duration?: number) {
+    goal = place;
+    const target = toPixels(place);
     const speed = Math.max(road.clientWidth / 8, 70);
     const position = { x };
+    drive?.kill();
+    trail?.kill();
+    bounce.play();
     drive = gsap.to(position, {
       x: target,
-      duration: Math.abs(target - x) / speed,
+      duration: duration ?? Math.abs(target - x) / speed,
       ease: "sine.out",
       onUpdate: () => {
         // Matched to the distance covered, so the wheels roll and don't skid.
@@ -101,46 +121,70 @@ export function driveWagon(road: HTMLElement) {
       },
       onComplete: () => {
         bounce.pause(0);
+        trail?.kill();
       },
     });
   }
 
-  const onClick = () => {
+  /** Where a point in the painting is on the screen right now. */
+  function onScreen(point: { x: number; y: number }) {
     const box = wagon.getBoundingClientRect();
-    puffPetals({
-      x: box.left + box.width * (EXHAUST.x / WIDTH),
-      y: box.top + box.height * (EXHAUST.y / HEIGHT),
-    });
+    return {
+      x: box.left + box.width * (point.x / WIDTH),
+      y: box.top + box.height * (point.y / HEIGHT),
+    };
+  }
+
+  const onClick = () => {
+    if (waiting) return;
+    puffPetals(onScreen(EXHAUST));
     reversing = !reversing;
-    setOff();
+    driveTo(reversing ? RIGHT_END : LEFT_END);
   };
   wagon.addEventListener("click", onClick);
 
   return {
-    resume() {
-      if (!drive) setOff();
-      else if (drive.progress() < 1) {
-        drive.resume();
-        bounce.play();
-      }
+    /** Moves with the page. `progress` runs from 0 to 1 through the section. */
+    followScroll(progress: number) {
+      scrolled = progress;
+      if (waiting) return;
+      const share = Math.min(progress / farthest.scrolledBy, 1);
+      const place = gsap.utils.interpolate(RIGHT_END, farthest.place, share);
+      // Already on his way there, perhaps with a reply, so don't hurry him.
+      if (place === goal) return;
+      reversing = toPixels(place) > x;
+      driveTo(place, 0.6);
     },
-    pause() {
+    /** Stops for a reply. Always follow with `deliver`. */
+    waitForReply() {
+      waiting = true;
       drive?.pause();
       bounce.pause();
     },
-    /** Finds the new parking spot after the window changes size. */
+    hatch: () => onScreen(HATCH),
+    /** Drives on with the reply, or reverses if a click has already sent him to the left end. */
+    deliver({ petals }: { petals: boolean }) {
+      waiting = false;
+      // From here, scrolling back brings him all the way back from the left end.
+      farthest = { place: LEFT_END, scrolledBy: Math.max(scrolled, 0.1) };
+      reversing = x < toPixels(MIDDLE / 2);
+      driveTo(reversing ? RIGHT_END : LEFT_END);
+      if (!petals) return;
+      puffPetals(onScreen(EXHAUST));
+      trail = gsap.to({}, {
+        duration: 0.25,
+        repeat: -1,
+        onRepeat: () => puffPetals(onScreen(EXHAUST), 15),
+      });
+    },
+    /** Keeps his place on the road after the window changes size. */
     remeasure() {
-      if (!drive) return;
-      const wasPaused = drive.paused();
-      setOff();
-      if (wasPaused) {
-        drive.pause();
-        bounce.pause();
-      }
+      if (!waiting) driveTo(goal, 0.6);
     },
     stop() {
       wagon.removeEventListener("click", onClick);
       drive?.kill();
+      trail?.kill();
       bounce.kill();
     },
   };

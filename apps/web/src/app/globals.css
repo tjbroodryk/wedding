@@ -14,7 +14,7 @@
   --color-barley-deep: #b98f4b;
   --color-brick: #a66a55;
   --font-display: var(--font-cormorant);
-  --font-script: var(--font-windsong);
+  --font-script: var(--font-parisienne);
   --font-sans: var(--font-dm-sans);
 }
 
@@ -35,9 +35,9 @@
   @apply border-2 border-ink bg-white px-3 py-2 text-base font-normal;
 }
 
-/* An answer line, like the ones on a printed reply card. */
-@utility reply-line {
-  @apply w-full border-b-2 border-gold bg-paper/70 px-2 py-1.5 font-sans text-base font-normal;
+/* A gap in the reply letter, filled in by hand. */
+@utility reply-gap {
+  @apply min-w-0 flex-1 border-b-2 border-dotted border-gold px-2 pb-0.5 font-script text-2xl text-burgundy transition-colors placeholder:font-display placeholder:text-lg placeholder:italic placeholder:text-ink/60 focus:border-solid focus:border-burgundy focus:outline-none;
 }
 
 @utility button {
@@ -49,6 +49,36 @@
   background-image: url("../assets/paper-grain.webp");
   background-size: cover;
   background-blend-mode: multiply;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Comes down hard, squashes, then settles. */
+  .reply-seal:checked + svg {
+    animation: stamp 0.35s ease-in;
+  }
+  .spritz-glass {
+    animation: glass-pop 0.45s cubic-bezier(0.3, 1.8, 0.5, 1);
+  }
+}
+
+@keyframes stamp {
+  from {
+    scale: 2.1;
+    rotate: -18deg;
+    opacity: 0;
+  }
+  55% {
+    scale: 0.88;
+    rotate: 0deg;
+    opacity: 1;
+  }
+}
+
+@keyframes glass-pop {
+  from {
+    scale: 0;
+    rotate: -40deg;
+  }
 }
 
 /* Without scripts or with reduced motion there is no envelope or wagon, only the open letter. */
@@ -65,6 +95,10 @@
   /* The extra height is the scroll distance that opens the envelope. */
   .envelope-scroll {
     height: 400svh;
+  }
+  /* One screen for the form, and one of scrolling while it stays put and the wagon drives. */
+  .rsvp-scroll {
+    min-height: 200svh;
   }
   /* Hidden until GSAP takes over, so the letter doesn't flash before the envelope lands. */
   .awaiting-entrance {

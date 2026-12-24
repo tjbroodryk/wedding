@@ -1,6 +1,6 @@
 "use server";
 
-import { db, eq, guests, weddingDetails } from "@wedding/db";
+import { and, db, eq, guests, isNull, ne, weddingDetails } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
@@ -44,6 +44,36 @@ export async function addGuest(_previous: FormState, form: FormData): Promise<Fo
 export async function removeGuest(id: string): Promise<void> {
   await requireAdmin();
   await db.delete(guests).where(eq(guests.id, z.uuid().parse(id)));
+  revalidatePath("/admin", "layout");
+}
+
+const repliesForInput = z.union([z.literal("self"), z.literal("unlisted"), z.uuid()]);
+
+/** Sets who a guest can RSVP for: only themselves, an unlisted partner, or another guest. */
+export async function setRepliesFor(guestId: string, form: FormData): Promise<void> {
+  await requireAdmin();
+  const id = z.uuid().parse(guestId);
+  const repliesFor = repliesForInput.parse(form.get("repliesFor"));
+  await db.transaction(async (tx) => {
+    await tx.update(guests).set({ partnerOf: null }).where(eq(guests.partnerOf, id));
+    await tx
+      .update(guests)
+      .set({ isPrimary: repliesFor !== "self" })
+      .where(and(eq(guests.id, id), isNull(guests.partnerOf)));
+    if (repliesFor === "self" || repliesFor === "unlisted") return;
+    // Skips anyone who is already a primary guest or somebody else's partner.
+    await tx
+      .update(guests)
+      .set({ partnerOf: id })
+      .where(
+        and(
+          eq(guests.id, repliesFor),
+          ne(guests.id, id),
+          eq(guests.isPrimary, false),
+          isNull(guests.partnerOf),
+        ),
+      );
+  });
   revalidatePath("/admin", "layout");
 }
 

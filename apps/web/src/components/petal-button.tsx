@@ -35,12 +35,12 @@ export function throwPetals() {
 }
 
 /** A small puff from one spot on the screen, blown up and to the right. */
-export function puffPetals({ x, y }: { x: number; y: number }) {
+export function puffPetals({ x, y }: { x: number; y: number }, particleCount = 45) {
   petals ??= PETAL_PATHS.map((path) => confetti.shapeFromPath({ path }));
   void confetti({
     shapes: petals,
     colors: PETAL_COLORS,
-    particleCount: 45,
+    particleCount,
     angle: 55,
     spread: 45,
     startVelocity: 26,

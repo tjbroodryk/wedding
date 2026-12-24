@@ -11,7 +11,7 @@ export default async function HomePage() {
   return (
     <main className="overflow-x-clip">
       <EnvelopeHero names={content.names} tagline={content.tagline} date={date} venue={venueName} />
-      <RsvpSection />
+      <RsvpSection names={content.names} />
       <BarleyField>
         <VenueCard date={date} name={venueName} address={venueAddress} />
       </BarleyField>

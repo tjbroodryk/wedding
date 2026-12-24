@@ -14,7 +14,7 @@ export function Valley() {
         preload
         sizes="max(100vw, 178vh)"
         placeholder="blur"
-        className="valley-painting origin-bottom object-cover object-bottom"
+        className="valley-painting origin-bottom object-cover object-[8%_100%] sm:object-bottom"
       />
     </div>
   );

@@ -4,42 +4,48 @@ import { requireAdmin } from "@/server/require-admin";
 export default async function RsvpsPage() {
   await requireAdmin();
   const [latest, guestList] = await Promise.all([
-    // People can reply more than once. Only the newest answer for each number counts.
-    db.selectDistinctOn([rsvps.phone]).from(rsvps).orderBy(rsvps.phone, desc(rsvps.createdAt)),
-    db.select({ name: guests.name, phone: guests.phone }).from(guests).orderBy(guests.name),
+    // People can reply more than once. Only the newest answer for each guest counts.
+    db.selectDistinctOn([rsvps.guestId]).from(rsvps).orderBy(rsvps.guestId, desc(rsvps.createdAt)),
+    db.select().from(guests).orderBy(guests.name),
   ]);
   latest.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
 
-  const invited = new Set(guestList.map((guest) => guest.phone));
-  const replied = new Set(latest.map((rsvp) => rsvp.phone));
-  const waitingOn = guestList.filter((guest) => !replied.has(guest.phone));
-  const headcount = latest.reduce((total, rsvp) => total + rsvp.partySize, 0);
-  const declined = latest.filter((rsvp) => !rsvp.attending).length;
+  const guestById = new Map(guestList.map((guest) => [guest.id, guest]));
+  const replied = new Set(latest.map((rsvp) => rsvp.guestId));
+  const waitingOn = guestList.filter((guest) => !replied.has(guest.id));
+  const coming = latest.filter((rsvp) => rsvp.attending);
+  const headcount = coming.length + coming.filter((rsvp) => rsvp.partnerName).length;
 
   return (
     <>
       <h1 className="mb-2 text-3xl font-bold">RSVPs</h1>
       <p className="mb-6">
-        {headcount} coming, {declined} declined, {waitingOn.length} on the guest list still to reply.
+        {headcount} coming, {latest.length - coming.length} declined, {waitingOn.length} on the guest
+        list still to reply.
       </p>
       {latest.length === 0 && <p>No replies yet.</p>}
       <ul className="divide-y divide-ink/20">
-        {latest.map((rsvp) => (
-          <li key={rsvp.id} className="py-3">
-            <div className="flex flex-wrap gap-x-4">
-              <span className="font-medium">{rsvp.name}</span>
-              <span className="tabular-nums text-ink/70">{rsvp.phone}</span>
-              {!invited.has(rsvp.phone) && (
-                <span className="text-sm text-burgundy">Not on the guest list</span>
+        {latest.map((rsvp) => {
+          const guest = guestById.get(rsvp.guestId);
+          const sender = rsvp.sentBy === rsvp.guestId ? null : guestById.get(rsvp.sentBy ?? "");
+          return (
+            <li key={rsvp.id} className="py-3">
+              <div className="flex flex-wrap gap-x-4">
+                <span className="font-medium">{guest?.name}</span>
+                <span className="tabular-nums text-ink/70">{guest?.phone}</span>
+                {sender && <span className="text-sm text-ink/70">Answered by {sender.name}</span>}
+                <span className="ml-auto">{rsvp.attending ? "Coming" : "Can't come"}</span>
+              </div>
+              {rsvp.dietary && <p className="break-words">Dietary: {rsvp.dietary}</p>}
+              {rsvp.partnerName && (
+                <p className="break-words">
+                  Bringing {rsvp.partnerName}
+                  {rsvp.partnerDietary && `. Dietary: ${rsvp.partnerDietary}`}
+                </p>
               )}
-              <span className="ml-auto">
-                {rsvp.attending ? `Coming, party of ${rsvp.partySize}` : "Can't come"}
-              </span>
-            </div>
-            {rsvp.partyNames && <p className="break-words">With: {rsvp.partyNames}</p>}
-            {rsvp.dietary && <p className="break-words">Dietary: {rsvp.dietary}</p>}
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
       {waitingOn.length > 0 && (
         <>
