@@ -55,8 +55,12 @@ export async function getGuestReply(guest: Guest): Promise<GuestReply> {
     attending: own?.attending ?? null,
     partnerAttending: partners?.attending ?? null,
     partnerName: partner ? null : (own?.partnerName ?? null),
-    hasDietary: Boolean(own?.dietary),
-    partnerHasDietary: Boolean(partner ? partners?.dietary : own?.partnerDietary),
+    hasDietary: Boolean(own?.dietaryNeeds.length || own?.dietary),
+    partnerHasDietary: Boolean(
+      partner
+        ? partners?.dietaryNeeds.length || partners?.dietary
+        : own?.partnerDietaryNeeds.length || own?.partnerDietary,
+    ),
     answeredBy: sender?.name ?? null,
     complete: own !== null && (!partner || partners !== null),
   };

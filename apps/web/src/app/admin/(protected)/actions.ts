@@ -76,14 +76,20 @@ const detailsInput = z.object({
   questions: optionalText,
 });
 
-export async function saveDetails(form: FormData): Promise<void> {
+/** Saves only the fields it's given, so one section can't blank another. */
+export async function saveSection(fields: unknown): Promise<FormState> {
   await requireAdmin();
-  const details = detailsInput.parse(Object.fromEntries(form));
+  const input = detailsInput.partial().safeParse(fields);
+  if (!input.success) return { error: firstIssue(input.error) };
   await db
     .insert(weddingDetails)
-    .values({ id: 1, ...details })
-    .onConflictDoUpdate({ target: weddingDetails.id, set: details });
-  revalidatePath("/admin/details");
+    .values({ id: 1, ...input.data })
+    .onConflictDoUpdate({
+      target: weddingDetails.id,
+      set: { ...input.data, updatedAt: new Date() },
+    });
+  revalidatePath("/admin/sections");
+  return { error: null };
 }
 
 const broadcastInput = z.object({

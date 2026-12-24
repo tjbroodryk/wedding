@@ -86,6 +86,15 @@ export const smsReplies = pgTable("sms_replies", {
   receivedAt: timestamptz("received_at").notNull().defaultNow(),
 });
 
+export const dietaryNeed = pgEnum("dietary_need", [
+  "vegetarian",
+  "vegan",
+  "pescatarian",
+  "gluten_free",
+  "coeliac",
+]);
+export type DietaryNeed = (typeof dietaryNeed.enumValues)[number];
+
 /** A guest's answer. They can answer again, and the newest row for each guest wins. */
 export const rsvps = pgTable(
   "rsvps",
@@ -97,9 +106,12 @@ export const rsvps = pgTable(
     /** Who filled in the form: the guest, or the primary guest answering for them. */
     sentBy: uuid("sent_by").references(() => guests.id, { onDelete: "set null" }),
     attending: boolean("attending").notNull(),
+    dietaryNeeds: dietaryNeed("dietary_needs").array().notNull().default([]),
+    /** Allergies, and anything else that isn't one of the options. */
     dietary: text("dietary"),
     /** Set when a primary guest brings someone who isn't on the guest list. */
     partnerName: text("partner_name"),
+    partnerDietaryNeeds: dietaryNeed("partner_dietary_needs").array().notNull().default([]),
     partnerDietary: text("partner_dietary"),
     createdAt: createdAt(),
   },
@@ -142,6 +154,23 @@ export const weddingDetails = pgTable("wedding_details", {
   gifts: text("gifts"),
   questions: text("questions"),
   updatedAt: updatedAt(),
+});
+
+export const photoSection = pgEnum("photo_section", ["venue", "day", "stay", "transport", "gifts"]);
+
+/** The photos beside each section of the site. The files themselves are in the photo bucket. */
+export const photos = pgTable("photos", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  section: photoSection("section").notNull(),
+  file: text("file").notNull().unique(),
+  /** Describes the photo for guests who can't see it. */
+  alt: text("alt").notNull().default(""),
+  /** The point to keep in view when it's cropped, as percentages from the top left. */
+  focusX: integer("focus_x").notNull().default(50),
+  focusY: integer("focus_y").notNull().default(50),
+  /** Lowest first. */
+  position: integer("position").notNull(),
+  createdAt: createdAt(),
 });
 
 // Admin accounts. The table and property names below are the ones better-auth expects.

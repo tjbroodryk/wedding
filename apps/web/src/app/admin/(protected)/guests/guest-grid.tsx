@@ -4,6 +4,7 @@ import "@cotera/griddle/style.css";
 import {
   createDataGridViewModel,
   DataGrid,
+  dataGridEditKey,
   type DataGridCellContext,
   type DataGridCellEdit,
   type DataGridColumn,
@@ -18,6 +19,7 @@ import {
   useState,
   useTransition,
 } from "react";
+import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
 import type { GuestRow } from "@/server/guest-table";
 import { removeGuest, saveGuests } from "../actions";
 
@@ -57,7 +59,16 @@ const columns: Column[] = [
     getEditOptions: () => REPLIES,
     width: 130,
   }),
-  column("dietary", "Dietary", { editable: true, width: 200 }),
+  ...DIETARY_NEEDS.map((need) =>
+    column(need, DIETARY_LABELS[need], {
+      type: "boolean",
+      width: 155,
+      renderCell: (cell) => (
+        <NeedBox cell={cell} label={DIETARY_LABELS[need]} />
+      ),
+    }),
+  ),
+  column("dietary", "Allergies and other", { editable: true, width: 200 }),
   column("starter", "Starter", { editable: true, width: 150 }),
   column("main", "Main", { editable: true, width: 150 }),
   column("dessert", "Dessert", { editable: true, width: 150 }),
@@ -165,6 +176,25 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
 
 /** The grid takes Enter and Space for itself, which would stop them pressing a button in a cell. */
 const keepKeys = (event: React.KeyboardEvent) => event.stopPropagation();
+
+/** Ticks in one click, where the grid's own editor is a true or false dropdown. */
+function NeedBox({
+  cell,
+  label,
+}: {
+  cell: DataGridCellContext<GuestRow>;
+  label: string;
+}) {
+  return (
+    <input
+      type="checkbox"
+      aria-label={`${cell.row.name}: ${label}`}
+      checked={cell.value === true}
+      onChange={() => cell.commands.commitEdit(cell.value !== true)}
+      className="block size-4 cursor-pointer accent-burgundy"
+    />
+  );
+}
 
 function RemoveGuest({ row }: { row: GuestRow }) {
   const [pending, startTransition] = useTransition();
@@ -275,6 +305,31 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
     };
   }, [rows, viewModel]);
 
+  /** The dropdown or button in the cell that the arrow keys are on. */
+  const focusedControl = () =>
+    frame.current?.querySelector<HTMLElement>(
+      "[role=gridcell][data-focused=true] :is(select, button, input)",
+    );
+
+  /**
+   * Compares an edit with what's saved. The grid does this too, but it takes the value on screen as
+   * the saved one when the cell started out empty, so a second edit would forget the blank.
+   */
+  function trackEdit({
+    rowId,
+    columnId,
+    value,
+  }: Omit<DataGridCellEdit, "previousValue">) {
+    const saved = rows.find((row) => row.id === rowId);
+    const previousValue = saved?.[columnId as keyof GuestRow] ?? null;
+    const edits = { ...viewModel.pendingEdits.snapshot() };
+    const key = dataGridEditKey(rowId, columnId);
+    delete edits[key];
+    if (value !== previousValue)
+      edits[key] = { rowId, columnId, previousValue, value };
+    viewModel.pendingEdits.set(edits);
+  }
+
   async function save(edits: DataGridCellEdit[]) {
     setError(null);
     const result = await saveGuests(
@@ -307,12 +362,23 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
               viewModel={viewModel}
               getRowId={getRowId}
               className="rounded-none"
-              onSelectCell={(cell) => cell.commands.beginEdit()}
+              onSelectCell={(cell) => {
+                if (cell.state.editable) cell.commands.beginEdit();
+                else if (typeof cell.value === "boolean")
+                  focusedControl()?.click();
+                else focusedControl()?.focus();
+              }}
               onCellEdit={({ rowId, columnId, value }) => {
                 grid.show(rowId, columnId, value);
+                trackEdit({ rowId, columnId, value });
                 // The editor had the focus. Give it to the grid so the arrow keys carry on working.
                 requestAnimationFrame(() => {
-                  if (document.activeElement !== document.body) return;
+                  const active = document.activeElement;
+                  if (
+                    active !== document.body &&
+                    !active?.matches("[type=checkbox]")
+                  )
+                    return;
                   frame.current
                     ?.querySelector<HTMLElement>("[role=grid]")
                     ?.focus();

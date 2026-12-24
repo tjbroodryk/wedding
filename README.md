@@ -21,7 +21,7 @@ bun run dev                 # http://localhost:3000
 Also: `bun run build`, `bun run typecheck`, `bun run test`, `bun run lint`.
 After editing `packages/db/src/schema.ts`, run `bun run db:generate` and then `bun run db:migrate`.
 
-The date, venue and guest information are edited at `/admin/details` and kept in the database.
+The date, venue, guest information and photos are edited at `/admin/sections`.
 Names and other fixed wording live in `apps/web/src/content.ts`.
 
 ## Signing in to the admin portal
@@ -33,6 +33,18 @@ Names and other fixed wording live in `apps/web/src/content.ts`.
 3. Put the client's ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, then restart the server.
 
 While the Google app is in testing mode, add `ADMIN_EMAIL` as a test user.
+
+## Photos
+
+The photos beside each section are added at `/admin/sections`. The files go in a private Google Cloud
+Storage bucket, so photos never go in this repo, and guests get links that last a day. The painting
+shows for any section without a photo.
+
+1. Create a bucket, and keep "Enforce public access prevention" on.
+2. Create a service account and give it the "Storage Object User" role on that bucket only.
+3. Create a JSON key for the service account and save it outside this repo.
+4. Set `GCS_BUCKET` to the bucket's name and `GCS_KEY` to the full path of the key, then restart the
+   server. On a host without a disk, set `GCS_KEY` to the JSON itself.
 
 ## Texting guests
 

@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { startTransition, useActionState, useRef, useState } from "react";
 import { leave, type RsvpState, sendRsvp } from "@/app/(site)/actions";
+import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
 import type { GuestReply } from "@/server/replies";
 import { CardButton, CardPaper, ErrorNote, Line } from "./card";
 import { gsap } from "./gsap";
@@ -265,21 +266,49 @@ function Dietary({
   whose,
   saved,
 }: {
-  field: string;
+  field: "dietary" | "partnerDietary";
   whose: "My" | "Their";
+  /** They've told us before. Their answer isn't sent to the browser, so it can't be shown. */
   saved: boolean;
 }) {
+  const [changing, setChanging] = useState(false);
+  if (saved && !changing) {
+    return (
+      <Line>
+        <span>{whose} dietary needs: same as before</span>
+        <input type="hidden" name={`${field}Keep`} value="yes" />
+        <button
+          type="button"
+          onClick={() => setChanging(true)}
+          aria-label={`Change ${whose.toLowerCase()} dietary needs`}
+          className="text-base underline underline-offset-4"
+        >
+          Change
+        </button>
+      </Line>
+    );
+  }
   return (
-    <Line>
-      <span>{whose} dietary requirements:</span>
+    <div role="group" aria-label={`${whose} dietary needs`} className="relative grid gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <span className="mr-1">{whose} dietary needs:</span>
+        {DIETARY_NEEDS.map((need) => (
+          <label key={need} className="cursor-pointer">
+            <input type="checkbox" name={`${field}Needs`} value={need} className="peer sr-only" />
+            <span className="block border border-gold px-2 text-base transition-colors peer-not-checked:hover:bg-sage/50 peer-checked:border-burgundy peer-checked:bg-burgundy peer-checked:text-paper peer-focus-visible:outline-3 peer-focus-visible:outline-sage-deep sm:px-2.5 sm:text-lg">
+              {DIETARY_LABELS[need]}
+            </span>
+          </label>
+        ))}
+      </div>
       <input
         name={field}
-        aria-label={`${whose} dietary requirements`}
-        placeholder={saved ? "same as before" : "none"}
+        aria-label={`${whose} allergies, or anything else`}
+        placeholder="allergies, or anything else"
         maxLength={500}
-        className="reply-gap min-w-32"
+        className="reply-gap"
       />
-    </Line>
+    </div>
   );
 }
 

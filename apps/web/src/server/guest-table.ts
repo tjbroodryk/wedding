@@ -1,5 +1,6 @@
 import {
   and,
+  type DietaryNeed,
   db,
   desc,
   eq,
@@ -10,6 +11,7 @@ import {
   rsvps,
 } from "@wedding/db";
 import { z } from "zod";
+import { DIETARY_NEEDS } from "@/dietary";
 
 export const REPLIES = ["Coming", "Can't come"] as const;
 
@@ -19,6 +21,7 @@ export type GuestRow = {
   name: string;
   responded: boolean;
   reply: (typeof REPLIES)[number] | null;
+  /** Allergies, and anything else that has no column of its own. */
   dietary: string | null;
   starter: string | null;
   main: string | null;
@@ -40,7 +43,7 @@ export type GuestRow = {
   change: string | null;
   phone: string | null;
   optedOut: boolean;
-};
+} & Record<DietaryNeed, boolean>;
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
   day: "numeric",
@@ -51,6 +54,11 @@ const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
 const rowIdOf = (guestId: string, partnerName = "") =>
   `${guestId}:${partnerName}`;
 const replyOf = (attending: boolean) => (attending ? "Coming" : "Can't come");
+
+const needColumns = (needs: DietaryNeed[]) =>
+  Object.fromEntries(
+    DIETARY_NEEDS.map((need) => [need, needs.includes(need)]),
+  ) as Record<DietaryNeed, boolean>;
 
 export async function loadGuestRows(): Promise<GuestRow[]> {
   const [replies, guestList, settings] = await Promise.all([
@@ -96,6 +104,7 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       name: guest.name,
       responded: latest !== undefined,
       reply: latest ? replyOf(latest.attending) : null,
+      ...needColumns(latest?.dietaryNeeds ?? []),
       dietary: latest?.dietary ?? null,
       ...mealFor(id),
       plusOne: guest.partnerOf
@@ -124,6 +133,7 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       id: partnerId,
       name: partnerName,
       reply: "Coming",
+      ...needColumns(latest.partnerDietaryNeeds),
       dietary: latest.partnerDietary,
       ...mealFor(partnerId),
       plusOne: null,
@@ -176,6 +186,12 @@ export const guestEditsInput = z
           value: z.union([z.literal(["none", "unlisted"]), z.uuid()]),
         }),
         z.object({
+          columnId: z.enum(DIETARY_NEEDS),
+          value: z
+            .enum(["true", "false"])
+            .transform((value) => value === "true"),
+        }),
+        z.object({
           columnId: z.enum(["dietary", "starter", "main", "dessert", "notes"]),
           value: optionalText,
         }),
@@ -186,10 +202,15 @@ export const guestEditsInput = z
   .max(5000);
 
 type GuestEdits = z.output<typeof guestEditsInput>;
+const MEAL_COLUMNS = ["starter", "main", "dessert", "notes"] as const;
 type Changes = Partial<
   Pick<
     GuestRow,
-    "reply" | "dietary" | "starter" | "main" | "dessert" | "notes" | "plusOne"
+    | "reply"
+    | "dietary"
+    | "plusOne"
+    | DietaryNeed
+    | (typeof MEAL_COLUMNS)[number]
   >
 >;
 
@@ -249,8 +270,8 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
   // Somebody who no longer has an unlisted +1 isn't bringing the one they named.
   const dropsPartner =
     own.plusOne && own.plusOne !== "unlisted" && before?.partnerName;
-  const changesReply = [own, partners].some(
-    (edit) => "reply" in edit || "dietary" in edit,
+  const changesReply = [own, partners].some((edit) =>
+    ["reply", "dietary", ...DIETARY_NEEDS].some((column) => column in edit),
   );
   if (changesReply || dropsPartner) {
     const reply = own.reply ?? (before && replyOf(before.attending));
@@ -266,8 +287,12 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
     await tx.insert(rsvps).values({
       guestId,
       attending,
+      dietaryNeeds: mergeNeeds(own, before?.dietaryNeeds),
       dietary: "dietary" in own ? own.dietary : before?.dietary,
       partnerName,
+      partnerDietaryNeeds: partnerName
+        ? mergeNeeds(partners, before?.partnerDietaryNeeds)
+        : [],
       partnerDietary:
         partnerName &&
         ("dietary" in partners ? partners.dietary : before?.partnerDietary),
@@ -278,6 +303,9 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
   await saveMeal(tx, guestId, "", own);
   await saveMeal(tx, guestId, before?.partnerName ?? "", partners);
 }
+
+const mergeNeeds = (changes: Changes, before: DietaryNeed[] = []) =>
+  DIETARY_NEEDS.filter((need) => changes[need] ?? before.includes(need));
 
 async function savePlusOne(
   tx: Transaction,
@@ -321,9 +349,13 @@ async function saveMeal(
   tx: Transaction,
   guestId: string,
   partnerName: string,
-  { reply: _reply, dietary: _dietary, plusOne: _plusOne, ...meal }: Changes,
+  changes: Changes,
 ) {
-  if (Object.keys(meal).length === 0) return;
+  const changed = MEAL_COLUMNS.filter((column) => column in changes);
+  if (changed.length === 0) return;
+  const meal = Object.fromEntries(
+    changed.map((column) => [column, changes[column]]),
+  );
   await tx
     .insert(placeSettings)
     .values({ guestId, partnerName, ...meal })

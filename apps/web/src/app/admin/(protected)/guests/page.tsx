@@ -22,8 +22,8 @@ export default async function GuestsPage() {
       ) : (
         <>
           <p className="mb-3 text-ink/70">
-            Double-click a cell from Reply to Notes to edit it, or move with the
-            arrow keys and press Enter.
+            Double-click a cell to edit it, or move with the arrow keys and
+            press Enter.
           </p>
           <GuestGrid rows={rows} />
         </>

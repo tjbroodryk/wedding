@@ -62,7 +62,10 @@ export function Countryside({ names, reply, children }: Props) {
       <div className="pointer-events-none relative -mt-[100svh] *:*:pointer-events-auto">
         {/* Stays put for a screen of scrolling, until the wagon has driven off. */}
         <section ref={rsvp} id="rsvp" className="rsvp-scroll relative">
-          <div className="pointer-events-none! sticky top-0 grid min-h-svh grid-cols-1 place-items-center overflow-clip px-5 pb-[31svh] pt-[4svh] *:pointer-events-auto">
+          <div
+            ref={pinFromCardBottom}
+            className="pointer-events-none! sticky top-0 grid min-h-svh grid-cols-1 place-items-center overflow-clip px-5 pb-[31svh] pt-[4svh] *:pointer-events-auto"
+          >
             <RsvpForm names={names} reply={reply} wagon={wagon} />
           </div>
         </section>
@@ -70,4 +73,15 @@ export function Countryside({ names, reply, children }: Props) {
       </div>
     </div>
   );
+}
+
+/** Lets a card that's taller than the screen scroll until its button shows, and only then pins it. */
+function pinFromCardBottom(element: HTMLElement | null) {
+  if (!element) return;
+  const observer = new ResizeObserver(() => {
+    // One screen, plus most of the 31svh of space below the card.
+    element.style.top = `min(0px, calc(127svh - ${element.offsetHeight}px))`;
+  });
+  observer.observe(element);
+  return () => observer.disconnect();
 }

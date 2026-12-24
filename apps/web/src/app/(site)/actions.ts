@@ -3,6 +3,7 @@
 import { db, eq, guests, rsvps } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { z } from "zod";
+import { DIETARY_NEEDS } from "@/dietary";
 import { currentGuest, forgetGuest, rememberGuest } from "@/server/guest-session";
 import { getGuestReply, type GuestReply, latestRsvp, listedPartner } from "@/server/replies";
 
@@ -39,10 +40,14 @@ const optionalText = z
 const answer = (message: string) =>
   z.enum(["yes", "no"], message).transform((value) => value === "yes");
 
+const needs = z.array(z.enum(DIETARY_NEEDS));
+
 const rsvpInput = z.object({
   attending: answer("Please let us know if you can come"),
+  dietaryNeeds: needs,
   dietary: optionalText,
   partnerName: optionalText,
+  partnerDietaryNeeds: needs,
   partnerDietary: optionalText,
 });
 
@@ -54,28 +59,34 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
 
   const input = rsvpInput.safeParse({
     attending: form.get("attending") ?? undefined,
+    dietaryNeeds: form.getAll("dietaryNeeds"),
     dietary: form.get("dietary"),
     partnerName: form.get("partnerName"),
+    partnerDietaryNeeds: form.getAll("partnerDietaryNeeds"),
     partnerDietary: form.get("partnerDietary"),
   });
   if (!input.success) return { error: firstIssue(input.error) };
-  const { attending, dietary, partnerDietary } = input.data;
+  const { attending } = input.data;
 
   const partner = await listedPartner(guest);
   const before = await latestRsvp(guest.id);
   const partnerName = guest.isPrimary && !partner && attending ? input.data.partnerName : null;
 
-  // The form never shows earlier dietary notes, so a blank box means "same as before".
+  // The form never shows earlier dietary needs, only "same as before" until they choose to change it.
+  const own = form.has("dietaryKeep") ? before : input.data;
+  const samePartner = before?.partnerName === partnerName;
+  const keepsPartners = form.has("partnerDietaryKeep");
+  const partners = keepsPartners ? (samePartner ? before : null) : input.data;
   const replies: (typeof rsvps.$inferInsert)[] = [
     {
       guestId: guest.id,
       sentBy: guest.id,
       attending,
-      dietary: attending ? (dietary ?? before?.dietary) : null,
+      dietaryNeeds: attending ? own?.dietaryNeeds : [],
+      dietary: attending ? own?.dietary : null,
       partnerName,
-      partnerDietary:
-        partnerName &&
-        (partnerDietary ?? (before?.partnerName === partnerName ? before.partnerDietary : null)),
+      partnerDietaryNeeds: partnerName ? partners?.partnerDietaryNeeds : [],
+      partnerDietary: partnerName && partners?.partnerDietary,
     },
   ];
 
@@ -84,12 +95,15 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
       form.get("partnerAttending") ?? undefined,
     );
     if (!partnerAnswer.success) return { error: firstIssue(partnerAnswer.error) };
-    const partnerBefore = await latestRsvp(partner.id);
+    const theirs = keepsPartners
+      ? await latestRsvp(partner.id)
+      : { dietaryNeeds: input.data.partnerDietaryNeeds, dietary: input.data.partnerDietary };
     replies.push({
       guestId: partner.id,
       sentBy: guest.id,
       attending: partnerAnswer.data,
-      dietary: partnerAnswer.data ? (partnerDietary ?? partnerBefore?.dietary) : null,
+      dietaryNeeds: partnerAnswer.data ? theirs?.dietaryNeeds : [],
+      dietary: partnerAnswer.data ? theirs?.dietary : null,
     });
   }
 

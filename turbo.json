@@ -6,7 +6,7 @@
     "build": {
       "dependsOn": ["^build"],
       "outputs": [".next/**", "!.next/cache/**", "!.next/dev/**"],
-      "env": ["DATABASE_URL", "APP_URL", "BETTER_AUTH_SECRET", "ADMIN_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "SMS_DRIVER", "TWILIO_*"]
+      "env": ["DATABASE_URL", "APP_URL", "BETTER_AUTH_SECRET", "ADMIN_EMAIL", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GCS_BUCKET", "GCS_KEY", "SMS_DRIVER", "TWILIO_*"]
     },
     "typecheck": { "outputs": [] },
     "test": { "outputs": [] }
