@@ -75,18 +75,18 @@ export function GuestSnap({ url, name }: Props) {
 
   return (
     <div
-      className={`relative z-10 mx-auto -mt-4 w-[min(12rem,25svh)] rotate-9 lg:absolute lg:-top-10 lg:left-[calc(100%-2.75rem)] lg:mx-0 lg:mt-0 lg:w-52 lg:rotate-12 ${shape === null ? "hidden" : ""}`}
+      className={`relative z-10 mx-auto -mt-4 w-[min(9.5rem,17svh)] rotate-9 md:w-[min(12rem,25svh)] lg:absolute lg:-top-10 lg:left-[calc(100%-2.75rem)] lg:mx-0 lg:mt-0 lg:w-52 lg:rotate-12 ${shape === null ? "hidden" : ""}`}
     >
       <button
         ref={print}
         type="button"
         title="Give it a shake"
         onClick={shake}
-        className="block w-full origin-top bg-[#fffdf8] p-2 pb-7 shadow-[0_0.4rem_1.2rem_rgb(64_36_45/0.3)] lg:p-3 lg:pb-11"
+        className="block w-full origin-top bg-[#fffdf8] p-1.5 pb-5 shadow-[0_0.4rem_1.2rem_rgb(64_36_45/0.3)] md:p-2 md:pb-7 lg:p-3 lg:pb-11"
       >
         <span
           aria-hidden
-          className="absolute -top-3 left-1/2 h-6 w-16 -translate-x-1/2 -rotate-3 bg-[#ecd9a4]/80 shadow-[0_1px_2px_rgb(64_36_45/0.2)] lg:w-20"
+          className="absolute -top-2.5 left-1/2 h-5 w-12 -translate-x-1/2 -rotate-3 bg-[#ecd9a4]/80 shadow-[0_1px_2px_rgb(64_36_45/0.2)] md:-top-3 md:h-6 md:w-16 lg:w-20"
         />
         <span
           className="relative block overflow-clip bg-ink"

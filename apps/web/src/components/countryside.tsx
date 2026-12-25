@@ -7,6 +7,7 @@ import type { GuestReply } from "@/server/replies";
 import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap";
 import { RsvpForm } from "./rsvp-form";
 import { driveWagon, SpritzWagon, type Wagon } from "./spritz-wagon";
+import { MoreRoad } from "./valley";
 
 type Props = {
   names: readonly string[];
@@ -50,14 +51,19 @@ export function Countryside({ names, reply, snap, children }: Props) {
   });
 
   return (
-    <div id="countryside" className="relative">
-      <div ref={scenery} className="sticky top-0 h-svh overflow-clip">
+    <div id="countryside" className="relative overflow-y-clip">
+      <div ref={scenery} className="sticky top-0 h-svh">
         <div
           aria-hidden
           className="absolute inset-x-0 bottom-0 h-[46svh] mask-t-from-30% mask-t-to-100%"
         >
           <Image src={tulbagh} alt="" fill sizes="100vw" className="object-cover object-bottom" />
         </div>
+        <MoreRoad>
+          <div className="absolute inset-x-0 bottom-0 h-[46svh]">
+            <Image src={tulbagh} alt="" fill sizes="100vw" className="object-cover object-bottom" />
+          </div>
+        </MoreRoad>
         <SpritzWagon />
       </div>
       {/* Pulled up over the scenery. Clicks pass through the gaps between cards to the wagon. */}
@@ -81,8 +87,10 @@ export function Countryside({ names, reply, snap, children }: Props) {
 function pinFromCardBottom(element: HTMLElement | null) {
   if (!element) return;
   const observer = new ResizeObserver(() => {
-    // One screen, plus most of the 31svh of space below the card.
-    element.style.top = `min(0px, calc(127svh - ${element.offsetHeight}px))`;
+    // One screen, plus some of the 31svh of space below the card. The form needs most of it, but a
+    // reply and its photo stop above the wagon.
+    const room = element.querySelector("form") ? 127 : 104;
+    element.style.top = `min(0px, calc(${room}svh - ${element.offsetHeight}px))`;
   });
   observer.observe(element);
   return () => observer.disconnect();

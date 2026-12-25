@@ -109,8 +109,8 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
   }
 
   return (
-    <section ref={root} className={`relative ${locked ? "" : "envelope-scroll"}`}>
-      <div className="sticky top-0 h-svh overflow-clip">
+    <section ref={root} className={`relative overflow-clip ${locked ? "" : "envelope-scroll"}`}>
+      <div className="sticky top-0 h-svh">
         <Valley />
 
         {/* Every layer shares one grid cell, so they stack on the same centre point. */}
