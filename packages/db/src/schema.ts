@@ -144,6 +144,8 @@ export const placeSettings = pgTable(
   (table) => [primaryKey({ columns: [table.guestId, table.partnerName] })],
 );
 
+/** The time is 24-hour, such as "14:00". */
+export type Timing = { time: string; event: string };
 export type Faq = { question: string; answer: string };
 
 /** A single row, edited in the admin portal. Anything null shows as "to be confirmed". */
@@ -159,7 +161,8 @@ export const weddingDetails = pgTable("wedding_details", {
   venueMapUrl: text("venue_map_url"),
   /** When guests should get there, e.g. "13:30". */
   arrivalTime: text("arrival_time"),
-  schedule: text("schedule"),
+  /** The running order, earliest first. */
+  timings: jsonb("timings").$type<Timing[]>(),
   travel: text("travel"),
   stay: text("stay"),
   gifts: text("gifts"),

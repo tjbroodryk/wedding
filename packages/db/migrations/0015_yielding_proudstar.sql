@@ -1,0 +1,1 @@
+ALTER TABLE "wedding_details" DROP COLUMN "schedule";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { Countdown, type CountdownProps } from "./countdown";
 import { gsap, MOTION_OK, ScrollTrigger, useGSAP } from "./gsap";
 
 const SIGNS = [
@@ -14,11 +15,12 @@ const SIGNS = [
 ];
 
 // Drawn 200 units wide, so one unit is half a cqw.
-const FIRST_SIGN = 20;
+const FIRST_BOARD = 20;
+const COUNTDOWN_HEIGHT = 64;
 const SIGN_HEIGHT = 44;
 const GAP = 6;
 const LEG = 60;
-const HEIGHT = FIRST_SIGN + SIGNS.length * (SIGN_HEIGHT + GAP) + LEG;
+const HEIGHT = FIRST_BOARD + COUNTDOWN_HEIGHT + GAP + SIGNS.length * (SIGN_HEIGHT + GAP) + LEG;
 /** How far the ground is from the bottom of the drawing. */
 const GROUND = 8;
 /** The pointed end of the post, which is underground once it's planted. */
@@ -26,11 +28,11 @@ const POINT = 36;
 const CLODS = [-34, -22, -12, 13, 24, 36];
 
 /**
- * A wooden signpost pinned to the corner, with an arrow to each section of the page. It shows all
- * the time where there's room beside the info card, and is pulled up and planted again as the ground
+ * A wooden signpost pinned to the corner, with a countdown to the day and an arrow to each section
+ * of the page. It shows all the time where there's room beside the info card, and is pulled up and planted again as the ground
  * scrolls away behind it. Elsewhere a single sign opens and closes it.
  */
-export function Signpost() {
+export function Signpost({ countdown }: { countdown: CountdownProps }) {
   const post = useRef<HTMLElement>(null);
 
   useGSAP(
@@ -84,7 +86,7 @@ export function Signpost() {
           const link = (target as Element).closest("a");
           if (link && post.current?.matches(":popover-open")) post.current.hidePopover();
         }}
-        className="@container fixed inset-auto bottom-12 right-3 m-0 w-[min(11rem,36svh)] overflow-visible border-0 bg-transparent p-0 transition duration-300 backdrop:bg-ink/25 motion-reduce:transition-none starting:open:translate-y-6 starting:open:opacity-0 min-[87rem]:bottom-3 min-[87rem]:z-60 min-[87rem]:block min-[87rem]:w-[min(7.5rem,(100vw-72rem)/2-1.25rem)]"
+        className="@container fixed inset-auto bottom-12 right-3 m-0 w-[min(11rem,32svh)] overflow-visible border-0 bg-transparent p-0 transition duration-300 backdrop:bg-ink/25 motion-reduce:transition-none starting:open:translate-y-6 starting:open:opacity-0 min-[87rem]:bottom-3 min-[87rem]:z-60 min-[87rem]:block min-[87rem]:w-[min(7.5rem,(100vw-72rem)/2-1.25rem)]"
         style={{ aspectRatio: `200 / ${HEIGHT}` }}
       >
         {/* Cut off at ground level, so the point disappears into the earth as it goes in. */}
@@ -104,7 +106,17 @@ export function Signpost() {
                 filter="url(#grain-up)"
               />
             </svg>
-            <ul className="relative flex flex-col gap-[3cqw] pt-[10cqw]">
+            <div className="relative pb-[3cqw] pt-[10cqw]">
+              <div style={{ rotate: "1.5deg" }}>
+                <div className="signpost-board relative grid h-[32cqw] place-items-center font-display leading-none text-ink">
+                  <Plank shape={BOARD} />
+                  <div className="relative">
+                    <Countdown {...countdown} />
+                  </div>
+                </div>
+              </div>
+            </div>
+            <ul className="relative flex flex-col gap-[3cqw]">
               {SIGNS.map(({ href, label, tilt }, index) => {
                 const pointsLeft = index % 2 === 1;
                 return (
@@ -246,8 +258,27 @@ function plant() {
     );
 }
 
-/** One arrow-shaped board, stretched to fill its parent. */
-function Plank({ pointsLeft = false }: { pointsLeft?: boolean }) {
+type Shape = { outline: string; nails: readonly (readonly [x: number, y: number])[] };
+
+const ARROW: Shape = {
+  outline: "M6 5 90 3 176 5 197 27 175 50 88 51 5 49 9 34 4 22Z",
+  nails: [
+    [97, 10],
+    [103, 45],
+  ],
+};
+/** Nailed at the sides, clear of the countdown. */
+const BOARD: Shape = {
+  outline: "M5 6 90 3 194 5 197 26 193 50 88 52 6 49 3 30Z",
+  nails: [
+    [15, 27],
+    [186, 28],
+  ],
+};
+
+/** One board, stretched to fill its parent. */
+function Plank({ shape = ARROW, pointsLeft = false }: { shape?: Shape; pointsLeft?: boolean }) {
+  const { outline, nails } = shape;
   return (
     <svg
       aria-hidden
@@ -256,15 +287,16 @@ function Plank({ pointsLeft = false }: { pointsLeft?: boolean }) {
       className={`absolute inset-0 size-full overflow-visible drop-shadow-[0_2px_2px_rgb(64_36_45/0.35)] ${pointsLeft ? "-scale-x-100" : ""}`}
     >
       <path
-        d="M6 5 90 3 176 5 197 27 175 50 88 51 5 49 9 34 4 22Z"
+        d={outline}
         fill="#c29a6c"
         stroke="#7a5638"
         strokeWidth="1.500"
         filter="url(#grain-along)"
       />
       <g fill="#5b4030">
-        <circle cx="97" cy="10" r="2" />
-        <circle cx="103" cy="45" r="2" />
+        {nails.map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="2" />
+        ))}
       </g>
     </svg>
   );

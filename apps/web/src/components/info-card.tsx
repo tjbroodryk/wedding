@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef } from "react";
+import { LightsDivider } from "./fairy-lights";
 import { useGSAP } from "./gsap";
 import { TORN_EDGE } from "./torn-edge";
 
@@ -89,18 +90,22 @@ export function InfoCard({ panels }: Props) {
                 { gap: `${GAP}svh`, "--card-height": `${CARD_HEIGHT}svh` } as React.CSSProperties
               }
             >
-              {panels.map(({ id, content }) => (
+              {panels.map(({ id, content }, index) => (
                 <div
                   key={id}
                   data-target={id}
-                  className="relative grid grid-cols-1 not-first:before:absolute not-first:before:left-1/2 not-first:before:top-(--rule) not-first:before:h-px not-first:before:w-2/5 not-first:before:-translate-x-1/2 not-first:before:bg-gold"
-                  style={
-                    {
-                      minHeight: `${CARD_HEIGHT}svh`,
-                      "--rule": `${-GAP / 2}svh`,
-                    } as React.CSSProperties
-                  }
+                  className="relative grid grid-cols-1"
+                  style={{ minHeight: `${CARD_HEIGHT}svh` }}
                 >
+                  {index > 0 && (
+                    <div className="absolute inset-x-0" style={{ top: `${-GAP / 2}svh` }}>
+                      {index === 1 ? (
+                        <LightsDivider className="-translate-y-1/2" />
+                      ) : (
+                        <div className="mx-auto h-px w-2/5 bg-gold" />
+                      )}
+                    </div>
+                  )}
                   {content}
                 </div>
               ))}

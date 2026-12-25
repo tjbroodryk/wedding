@@ -6,14 +6,18 @@ import { STARTING_FAQS } from "@/server/wedding-details";
 import { FaqEditor } from "./faq-editor";
 import { PhotoEditor } from "./photo-editor";
 import { type Field, SectionForm } from "./section-form";
+import { TimingsEditor } from "./timings-editor";
 
-type DetailField = Exclude<keyof typeof weddingDetails.$inferSelect, "id" | "updatedAt" | "faqs">;
+type Details = typeof weddingDetails.$inferSelect;
+type DetailField = Exclude<keyof Details, "id" | "updatedAt" | "faqs" | "timings">;
 type Section = {
   title: string;
   photos?: PhotoSection;
-  /** The FAQs have their own list to edit. */
-  fields?: readonly (Omit<Field, "name" | "value"> & { name: DetailField })[];
-};
+} & (
+  | { fields: readonly (Omit<Field, "name" | "value"> & { name: DetailField })[] }
+  /** These have their own list to edit. */
+  | { list: "timings" | "faqs" }
+);
 
 /** In the order they appear on the site. */
 const SECTIONS: readonly Section[] = [
@@ -36,14 +40,7 @@ const SECTIONS: readonly Section[] = [
   {
     title: "The day",
     photos: "day",
-    fields: [
-      { name: "arrivalTime", label: "Arrive by, such as 13:30" },
-      {
-        name: "schedule",
-        label: "Timings. One event per line with the time first, such as 14:00 Ceremony",
-        rows: 6,
-      },
-    ],
+    list: "timings",
   },
   {
     title: "Where to stay",
@@ -64,6 +61,7 @@ const SECTIONS: readonly Section[] = [
   },
   {
     title: "FAQs",
+    list: "faqs",
   },
   {
     title: "Gifts",
@@ -90,15 +88,20 @@ export default async function SectionsPage() {
           <section
             key={section.title}
             aria-label={section.title}
-            className="grid content-start gap-x-10 gap-y-6 border-t-2 border-ink pt-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
+            className="grid grid-cols-1 content-start gap-x-10 gap-y-6 border-t-2 border-ink pt-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
           >
             <h2 className="text-xl font-bold lg:col-span-2">{section.title}</h2>
-            {section.fields ? (
+            {"fields" in section ? (
               <SectionForm
                 fields={section.fields.map((field) => ({
                   ...field,
                   value: details?.[field.name] ?? "",
                 }))}
+              />
+            ) : section.list === "timings" ? (
+              <TimingsEditor
+                arrivalTime={details?.arrivalTime ?? ""}
+                timings={details?.timings ?? []}
               />
             ) : (
               <FaqEditor faqs={details?.faqs ?? STARTING_FAQS} />

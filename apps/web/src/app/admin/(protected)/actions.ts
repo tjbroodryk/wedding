@@ -113,7 +113,14 @@ const detailsInput = z.object({
     z.url({ protocol: /^https$/, error: "The map link should start with https://" }).nullable(),
   ),
   arrivalTime: optionalText,
-  schedule: optionalText,
+  timings: z
+    .array(
+      z.object({
+        time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Every timing needs a time"),
+        event: z.string().trim().min(1, "Every time needs something happening").max(200),
+      }),
+    )
+    .max(100),
   travel: optionalText,
   stay: optionalText,
   gifts: optionalText,

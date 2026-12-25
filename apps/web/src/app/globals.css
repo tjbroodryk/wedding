@@ -59,6 +59,9 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .fairy-glow {
+    animation: twinkle 3.9s ease-in-out infinite;
+  }
   /* Comes down hard, squashes, then settles. */
   .reply-seal:checked + svg {
     animation: stamp 0.35s ease-in;
@@ -107,8 +110,14 @@
   .rsvp-scroll {
     min-height: 200svh;
   }
-  /* Hidden until GSAP takes over, so the letter doesn't flash before the envelope lands. */
-  .awaiting-entrance {
+  /* Hidden until GSAP tucks it into the envelope, so it doesn't poke out while the page loads. */
+  .untucked-letter {
     visibility: hidden;
+  }
+}
+
+@keyframes twinkle {
+  50% {
+    opacity: 0.35;
   }
 }

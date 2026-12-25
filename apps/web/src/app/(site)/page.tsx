@@ -1,3 +1,4 @@
+import dietes from "@/assets/dietes.webp";
 import { Countryside } from "@/components/countryside";
 import { EnvelopeHero } from "@/components/envelope-hero";
 import { Faqs } from "@/components/faqs";
@@ -49,7 +50,7 @@ export default async function HomePage() {
             {
               id: "venue",
               content: (
-                <InfoPanel title="The venue" photos={photos.venue} photoSide="left">
+                <InfoPanel title="The venue" photos={photos.venue} photoSide="left" jasmine>
                   <VenueCard date={date} venue={venue} />
                 </InfoPanel>
               ),
@@ -57,7 +58,7 @@ export default async function HomePage() {
             {
               id: "day",
               content: (
-                <InfoPanel title="The day" photos={photos.day} photoSide="right">
+                <InfoPanel title="The day" photos={photos.day} photoSide="right" painting={dietes}>
                   <Timeline
                     date={date}
                     arrivalTime={details.arrivalTime}
@@ -91,7 +92,7 @@ export default async function HomePage() {
             {
               id: "gifts",
               content: (
-                <InfoPanel title="Gifts" photos={photos.gifts} photoSide="left">
+                <InfoPanel title="Gifts" photos={photos.gifts} photoSide="left" jasmine>
                   <WrittenText>{details.gifts}</WrittenText>
                   <div className="mt-8">
                     <PetalButton />
@@ -102,7 +103,7 @@ export default async function HomePage() {
           ]}
         />
       </Countryside>
-      <Signpost />
+      <Signpost countdown={{ startsAt: details.startsAt, now: details.now }} />
     </main>
   );
 }

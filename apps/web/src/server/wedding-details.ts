@@ -1,4 +1,4 @@
-import { db, type Faq, weddingDetails } from "@wedding/db";
+import { db, type Faq, type Timing, weddingDetails } from "@wedding/db";
 import { connection } from "next/server";
 
 const DATE_FORMAT = new Intl.DateTimeFormat("en-GB", {
@@ -30,6 +30,10 @@ export async function getWeddingDetails() {
   const later = "Details to follow";
 
   return {
+    now: Date.now(),
+    startsAt: details?.weddingDate
+      ? ceremonyStart(details.weddingDate, details.timings ?? [])
+      : null,
     date: details?.weddingDate
       ? DATE_FORMAT.format(new Date(details.weddingDate))
       : "Date to be confirmed",
@@ -42,7 +46,7 @@ export async function getWeddingDetails() {
       mapUrl: details?.venueMapUrl ?? null,
     },
     arrivalTime: details?.arrivalTime ?? null,
-    timeline: parseTimeline(details?.schedule ?? ""),
+    timeline: details?.timings ?? [],
     stay: details?.stay ?? later,
     travel: details?.travel ?? later,
     gifts: details?.gifts ?? "No gifts, please. Having you there is all we want.",
@@ -50,15 +54,17 @@ export async function getWeddingDetails() {
   };
 }
 
-/** One event per line, with the time first: "14:00 Ceremony". */
-function parseTimeline(schedule: string) {
-  return schedule
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => {
-      const [, time, event] =
-        /^(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)(?:\s*[-–]\s*|\s+)(.+)$/i.exec(line) ?? [];
-      return { time: time?.trim() ?? null, event: event ?? line };
-    });
+/** When the ceremony starts, by the clocks in the UK, or the first timing if none says ceremony. */
+function ceremonyStart(date: string, timings: readonly Timing[]): number {
+  const { time } = timings.find(({ event }) => /ceremony/i.test(event)) ??
+    timings[0] ?? { time: "12:00" };
+  // Such as "GMT+01:00" in summer, and only "GMT" in winter.
+  const offset = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Europe/London",
+    timeZoneName: "longOffset",
+  })
+    .formatToParts(new Date(`${date}T12:00Z`))
+    .find(({ type }) => type === "timeZoneName")!
+    .value.replace("GMT", "");
+  return Date.parse(`${date}T${time}${offset || "Z"}`);
 }

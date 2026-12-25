@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import { useRef } from "react";
+import { preload } from "react-dom";
 import flowers from "@/assets/flowers.webp";
 import envelopePaper from "@/assets/envelope-paper.webp";
 import lining from "@/assets/lining.webp";
@@ -25,6 +26,7 @@ const FLAP = "M12 0H288A12 12 0 0 1 296.100 3.200L158 116Q150 122 142 116L3.900 
 
 /** A sealed envelope. Once unlocked it opens as you scroll, until the letter fills the screen. */
 export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
+  preload(envelopePaper.src, { as: "image", fetchPriority: "high" });
   const locked = contents === null;
   const initials = names.map((name) => name[0]).join(" & ");
   /** True once this visit has shown the locked envelope, so unlocking it breaks the seal. */
@@ -37,17 +39,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
 
   useGSAP(
     () => {
-      gsap.matchMedia().add(MOTION_OK, () => {
-        driftValley();
-
-        gsap.set(".awaiting-entrance", { visibility: "visible" });
-        gsap.from(".envelope-stack", {
-          y: () => -window.innerHeight,
-          rotation: -25,
-          duration: 1.8,
-          ease: "elastic.out(1, 0.6)",
-        });
-      });
+      gsap.matchMedia().add(MOTION_OK, () => driftValley());
     },
     { scope: root },
   );
@@ -89,6 +81,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
         openOnScroll(root.current!, envelope.current!, letter.current!);
         // Tucks the letter in now. ScrollTrigger would otherwise wait, which shows after unlocking.
         ScrollTrigger.refresh();
+        gsap.set(letter.current, { visibility: "visible" });
         return () => split.revert();
       });
     },
@@ -121,7 +114,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
         <Valley />
 
         {/* Every layer shares one grid cell, so they stack on the same centre point. */}
-        <div className="envelope-stack awaiting-entrance absolute inset-0 grid place-items-center *:[grid-area:1/1]">
+        <div className="absolute inset-0 grid place-items-center *:[grid-area:1/1]">
           <div
             ref={envelope}
             aria-hidden
@@ -133,7 +126,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
             <div
               ref={letter}
               onPointerOver={wobble}
-              className="relative z-20 grid h-[min(78svh,40rem,110vw)] w-[min(90vw,46rem)] content-center justify-items-center gap-[2svh] px-8 text-center"
+              className="untucked-letter relative z-20 grid h-[min(78svh,40rem,110vw)] w-[min(90vw,46rem)] content-center justify-items-center gap-[2svh] px-8 text-center"
             >
               <div
                 aria-hidden
@@ -187,7 +180,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
             viewBox="0 0 300 200"
             className={`${part} z-30 overflow-hidden ${ROUNDED} ${ENVELOPE_SIZE}`}
           >
-            <PaperPattern id="pocket-paper" src={envelopePaper.src} />
+            <PaperPattern id="pocket-paper" src={envelopePaper.src} color="#7e384c" />
             <g
               fill="url(#pocket-paper)"
               stroke="#4f1f2e"
@@ -217,8 +210,8 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
             className={`${part} envelope-flap relative z-40 origin-top ${ENVELOPE_SIZE}`}
           >
             <svg viewBox="0 0 300 200" className="size-full overflow-visible">
-              <PaperPattern id="flap-paper" src={envelopePaper.src} />
-              <PaperPattern id="flap-lining" src={lining.src} />
+              <PaperPattern id="flap-paper" src={envelopePaper.src} color="#7e384c" />
+              <PaperPattern id="flap-lining" src={lining.src} color="#c7cfb0" />
               <g className="flap-outside">
                 <path
                   d={FLAP}
@@ -260,9 +253,11 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
 }
 
 /** Fills SVG shapes with a painted sheet of paper, sized to the envelope's 300 by 200 drawing. */
-function PaperPattern({ id, src }: { id: string; src: string }) {
+function PaperPattern({ id, src, color }: { id: string; src: string; color: string }) {
   return (
     <pattern id={id} width="300" height="200" patternUnits="userSpaceOnUse">
+      {/* Shows until the painting loads, so the envelope is never see-through. */}
+      <rect width="300" height="200" fill={color} />
       <image
         href={src}
         width="300"
