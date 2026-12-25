@@ -23,6 +23,7 @@ import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
 import type { GuestRow } from "@/server/guest-table";
 import { removeGuest, saveGuests } from "../actions";
 import { GuestPhoto } from "./guest-photo";
+import { LinkPlusOne, type PlusOneChoice } from "./link-plus-one";
 
 type Column = DataGridColumn<GuestRow>;
 
@@ -111,19 +112,24 @@ type Links = {
   /** The rows as last saved. */
   saved: GuestRow[];
   goTo: (rowId: string) => void;
+  /** Opens the search for somebody to link as this guest's +1. */
+  linkPlusOne: (row: GuestRow) => void;
 };
 const LinksContext = createContext<Links>({
   saved: [],
   goTo: () => {},
+  linkPlusOne: () => {},
   setError: () => {},
 });
+
+const LINK = "link";
 
 /**
  * Picks a guest's +1 and jumps to their row. It has its own dropdown, because the grid's can only
  * offer the same choices on every row.
  */
 function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
-  const { saved, goTo } = useContext(LinksContext);
+  const { saved, goTo, linkPlusOne } = useContext(LinksContext);
   const { row } = cell;
   if (row.plusOneOf) {
     const { rowId, name } = row.plusOneOf;
@@ -139,12 +145,6 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
     );
   }
 
-  const savedPlusOne = saved.find((guest) => guest.id === row.id)?.plusOne;
-  const choices = saved.filter(
-    (guest) =>
-      guest.id !== row.id &&
-      (guest.plusOne === "none" || guestIdOf(guest) === savedPlusOne),
-  );
   const linked = saved.find(
     (guest) => isListed(guest) && guestIdOf(guest) === row.plusOne,
   );
@@ -160,7 +160,11 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
       <select
         aria-label={`${row.name}'s +1`}
         value={row.plusOne ?? "none"}
-        onChange={(event) => cell.commands.commitEdit(event.target.value)}
+        onChange={(event) => {
+          // The dropdown keeps its old value until somebody is picked.
+          if (event.target.value === LINK) linkPlusOne(row);
+          else cell.commands.commitEdit(event.target.value);
+        }}
         className="w-44"
       >
         <option value="none">No +1</option>
@@ -169,11 +173,10 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
             ? `${row.unlistedName} (not on the list)`
             : "Has a +1, no name yet"}
         </option>
-        {choices.map((guest) => (
-          <option key={guest.id} value={guestIdOf(guest)}>
-            {guest.name}
-          </option>
-        ))}
+        {linked && <option value={guestIdOf(linked)}>{linked.name}</option>}
+        <option value={LINK}>
+          {linked ? "Link someone else…" : "Link +1…"}
+        </option>
       </select>
       {target && (
         <button
@@ -189,6 +192,40 @@ function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
       )}
     </span>
   );
+}
+
+/** Everybody else on the guest list, with the reason if they can't be this guest's +1. */
+function plusOneChoices(
+  row: GuestRow,
+  saved: GuestRow[],
+  /** Each guest's +1 on screen, including unsaved changes. */
+  plusOneOnScreen: (guest: GuestRow) => string | null,
+): PlusOneChoice[] {
+  const listed = saved.filter(isListed);
+  const nameOfPlusOne = (id: string | null) =>
+    listed.find((guest) => guestIdOf(guest) === id)?.name;
+  return listed
+    .filter((guest) => guest.id !== row.id)
+    .map((guest) => {
+      const own = plusOneOnScreen(guest);
+      const holder = listed.find(
+        (other) =>
+          other.id !== row.id && plusOneOnScreen(other) === guestIdOf(guest),
+      );
+      let unavailable: string | null = null;
+      if (holder) unavailable = `${holder.name}’s +1`;
+      else if (own !== null && own !== "none")
+        unavailable = `Has a +1${nameOfPlusOne(own) ? `, ${nameOfPlusOne(own)}` : ""}`;
+      // They've been freed up on screen, but saving both changes at once could clash.
+      else if (guest.plusOne !== "none" && guest.plusOneOf?.rowId !== row.id)
+        unavailable = "Save your changes first";
+      return {
+        guestId: guestIdOf(guest),
+        name: guest.name,
+        phone: guest.phone,
+        unavailable,
+      };
+    });
 }
 
 function PhotoCell(props: { rowId: string; name: string; url: string | null }) {
@@ -291,6 +328,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
   const [viewModel] = useState(createViewModel);
   const [grid, setGrid] = useState<ReturnType<typeof createGrid> | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linking, setLinking] = useState<GuestRow | null>(null);
 
   function goTo(rowId: string) {
     const index = () =>
@@ -360,6 +398,21 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
     viewModel.pendingEdits.set(edits);
   }
 
+  function edit({
+    rowId,
+    columnId,
+    value,
+  }: Omit<DataGridCellEdit, "previousValue">) {
+    grid?.show(rowId, columnId, value);
+    trackEdit({ rowId, columnId, value });
+  }
+
+  function plusOneOnScreen(guest: GuestRow): string | null {
+    const pending =
+      viewModel.pendingEdits.snapshot()[dataGridEditKey(guest.id, "plusOne")];
+    return pending ? String(pending.value) : guest.plusOne;
+  }
+
   async function save(edits: DataGridCellEdit[]) {
     setError(null);
     const result = await saveGuests(
@@ -385,7 +438,9 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
         </p>
       )}
       <div ref={frame} className="h-[70dvh] border-2 border-ink">
-        <LinksContext value={{ saved: rows, goTo, setError }}>
+        <LinksContext
+          value={{ saved: rows, goTo, setError, linkPlusOne: setLinking }}
+        >
           {grid && (
             <DataGrid
               {...grid.controller.gridProps}
@@ -399,8 +454,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
                 else focusedControl()?.focus();
               }}
               onCellEdit={({ rowId, columnId, value }) => {
-                grid.show(rowId, columnId, value);
-                trackEdit({ rowId, columnId, value });
+                edit({ rowId, columnId, value });
                 // The editor had the focus. Give it to the grid so the arrow keys carry on working.
                 requestAnimationFrame(() => {
                   const active = document.activeElement;
@@ -424,6 +478,16 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
           )}
         </LinksContext>
       </div>
+      {linking && (
+        <LinkPlusOne
+          name={linking.name}
+          choices={plusOneChoices(linking, rows, plusOneOnScreen)}
+          onPick={(guestId) =>
+            edit({ rowId: linking.id, columnId: "plusOne", value: guestId })
+          }
+          onClose={() => setLinking(null)}
+        />
+      )}
     </>
   );
 }
