@@ -1,0 +1,84 @@
+{
+  "version": 1,
+  "services": {
+    "web": {
+      "entry": "apps/web/next.config.ts",
+      "kind": "web",
+      "alwaysOn": true,
+      "byHand": true,
+      "env": {
+        "ADMIN_EMAIL": {
+          "secret": true
+        },
+        "APP_URL": {
+          "publicUrl": true
+        },
+        "BETTER_AUTH_SECRET": {
+          "secret": true
+        },
+        "GOOGLE_CLIENT_ID": {
+          "secret": true
+        },
+        "GOOGLE_CLIENT_SECRET": {
+          "secret": true
+        },
+        "SMS_DRIVER": {
+          "secret": true
+        },
+        "TWILIO_ACCOUNT_SID": {
+          "optional": true
+        },
+        "TWILIO_AUTH_TOKEN": {
+          "optional": true
+        },
+        "TWILIO_MESSAGING_SERVICE_SID": {
+          "optional": true
+        },
+        "PORT": {
+          "port": true
+        },
+        "DATABASE_URL": {
+          "from": "db.url"
+        },
+        "GCS_BUCKET": {
+          "from": "files.bucket"
+        },
+        "GCS_KEY": {
+          "secret": true
+        }
+      },
+      "migrate": "bun run db:migrate"
+    }
+  },
+  "resources": {
+    "db": {
+      "type": "postgres",
+      "mode": "managed",
+      "foundAt": "packages/db/src/index.ts:9"
+    },
+    "files": {
+      "type": "gcs",
+      "mode": "managed",
+      "foundAt": "apps/web/next.config.ts:14",
+      "environments": {
+        "production": {
+          "mode": "external",
+          "bucket": {
+            "secret": "GCS_BUCKET"
+          }
+        }
+      }
+    }
+  },
+  "declined": [],
+  "reviewed": [
+    "optional TWILIO_ACCOUNT_SID",
+    "optional TWILIO_AUTH_TOKEN",
+    "optional TWILIO_MESSAGING_SERVICE_SID"
+  ],
+  "name": "wedding",
+  "target": "railway",
+  "railway": {
+    "project": "3b4d4113-3ff8-47f5-899b-985d67f15c22"
+  }
+}
