@@ -75,6 +75,41 @@ All of it is switched off or toned down for visitors who prefer reduced motion.
 
 The server uses `Bun.sql`, so the host must run Next.js on the Bun runtime, not Node.
 
+### Deploying
+
+The site runs on [Railway](https://railway.com) with its own private Postgres database, and is deployed with
+[tracks](https://github.com/tjbroodryk/tracks). `infra.json` describes what it needs and names its secrets, but never holds
+their values.
+
+Once per machine:
+
+1. Install [Railway's command line tool](https://docs.railway.com/cli) and run `railway login`.
+2. Get tracks beside this repo, in `../sleeper`. If yours is somewhere else, change the path in the command below.
+   ```bash
+   git clone https://github.com/tjbroodryk/tracks.git ../sleeper
+   bun install --cwd ../sleeper
+   ```
+
+To deploy, commit your changes and run this from the root of this repo:
+
+```bash
+bun --no-env-file ../sleeper/src/cli.ts deploy --env production
+```
+
+It shows what will change and asks before doing anything. Then Railway builds a new image, applies new migrations and
+switches to the new version. If the build or a migration fails, the old version stays up.
+
+- **Only the last commit is sent.** Uncommitted changes are left out, and `infra.json` must be committed.
+- **The live database is separate from your local one.** Deploying never copies guests or content between them.
+- **Avoid migrations that break the version already running,** because it keeps serving until the new one is ready.
+- **`APP_URL` is set for you,** to the site's address on Railway.
+
+To change a secret that is already set, use the `web` service's Variables tab in Railway. Deploying doesn't update it from
+your `.env`. To add a new one, put `"NAME": { "secret": true }` under `env` in `infra.json` and commit it. The next deploy asks
+for its value. The `TWILIO_*` variables need this before real texts can be sent, because `infra.json` has them as optional.
+
+### Caching
+
 To speed up photos for guests far from the server, put a CDN such as Cloudflare in front of the site and
 let it cache `/_next/image` and `/_next/static`, with the query string as part of the cache key and
 separate copies for each `Accept` header. Don't cache pages, since each guest sees their own.

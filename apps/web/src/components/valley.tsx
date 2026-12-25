@@ -27,17 +27,18 @@ export function Valley() {
 }
 
 /**
- * Fills the strip of screen that a phone's address bar leaves when it hides, just below a scene
- * that's 100svh tall. It takes the scene's painting and turns it upside down, so the edges meet.
+ * Carries the road on below a scene that's 100svh tall, for the strip of screen that a phone leaves
+ * when its address bar hides. It runs well past the screen, because the strip can be taller than
+ * 100lvh says, such as when Android's gesture bar goes too. The section around it has to clip it.
  */
 export function MoreRoad({ children }: { children: React.ReactNode }) {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-full -mt-px h-[calc(100lvh-100svh+1px)] overflow-clip"
+      className="pointer-events-none absolute inset-x-0 top-full -mt-px h-[50lvh] overflow-clip bg-[#e9d1ab]"
     >
-      {/* Stretched too, so that only the road shows and not the grass behind it. */}
-      <div className="absolute inset-x-0 bottom-full h-svh origin-bottom -scale-y-200">
+      {/* The scene's painting upside down, so the edges meet, fading out before the grass. */}
+      <div className="absolute inset-x-0 bottom-full h-svh origin-bottom -scale-y-200 mask-t-from-[3svh] mask-t-to-[5svh]">
         {children}
       </div>
     </div>
