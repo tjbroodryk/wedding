@@ -6,7 +6,7 @@ export const DIETARY_LABELS: Record<DietaryNeed, string> = {
   vegan: "Vegan",
   pescatarian: "Pescatarian",
   gluten_free: "Gluten free",
-  coeliac: "Coeliac",
+  nut_allergy: "Nut allergy",
 };
 
 export const DIETARY_NEEDS = Object.keys(DIETARY_LABELS) as DietaryNeed[];

@@ -4,8 +4,8 @@ import { db, eq, guests, rsvps } from "@wedding/db";
 import { normalizePhone } from "@wedding/sms";
 import { z } from "zod";
 import { DIETARY_NEEDS } from "@/dietary";
-import { currentGuest, forgetGuest, rememberGuest } from "@/server/guest-session";
-import { getGuestReply, type GuestReply, latestRsvp, listedPartner } from "@/server/replies";
+import { currentGuest, displayName, forgetGuest, rememberGuest } from "@/server/guest-session";
+import { getGuestReply, type GuestReply, latestRsvp, linkedGuests } from "@/server/replies";
 
 export type EntryState = { error: string | null; phone: string };
 
@@ -42,10 +42,10 @@ const answer = (message: string) =>
 
 const needs = z.array(z.enum(DIETARY_NEEDS));
 
-const rsvpInput = z.object({
+const dietaryInput = z.object({ dietaryNeeds: needs, dietary: optionalText });
+
+const rsvpInput = dietaryInput.extend({
   attending: answer("Please let us know if you can come"),
-  dietaryNeeds: needs,
-  dietary: optionalText,
   partnerName: optionalText,
   partnerDietaryNeeds: needs,
   partnerDietary: optionalText,
@@ -68,10 +68,9 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
   if (!input.success) return { error: firstIssue(input.error) };
   const { attending } = input.data;
 
-  const partner = await listedPartner(guest);
   const before = await latestRsvp(guest.id);
   let partnerName: string | null = null;
-  if (guest.isPrimary && !partner && attending) {
+  if (guest.canBringPlusOne && attending) {
     const bringing = answer("Please let us know if you're bringing a +1").safeParse(
       form.get("partnerAttending") ?? undefined,
     );
@@ -110,26 +109,39 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
     },
   ];
 
-  if (partner) {
-    const partnerAnswer = answer(`Please let us know if ${partner.name} can come`).safeParse(
-      form.get("partnerAttending") ?? undefined,
+  for (const other of await linkedGuests(guest)) {
+    const theirAnswer = answer(`Please let us know if ${displayName(other)} can come`).safeParse(
+      form.get(`attending-${other.id}`) ?? undefined,
     );
-    if (!partnerAnswer.success) return { error: firstIssue(partnerAnswer.error) };
-    const theirs = keepsPartners
-      ? await latestRsvp(partner.id)
-      : { dietaryNeeds: input.data.partnerDietaryNeeds, dietary: input.data.partnerDietary };
-    replies.push({
-      guestId: partner.id,
-      sentBy: guest.id,
-      attending: partnerAnswer.data,
-      dietaryNeeds: partnerAnswer.data ? theirs?.dietaryNeeds : [],
-      dietary: partnerAnswer.data ? theirs?.dietary : null,
+    if (!theirAnswer.success) return { error: firstIssue(theirAnswer.error) };
+    const field = `dietary-${other.id}`;
+    const typed = dietaryInput.safeParse({
+      dietaryNeeds: form.getAll(`${field}Needs`),
+      dietary: form.get(field),
     });
+    if (!typed.success) return { error: firstIssue(typed.error) };
+    const latest = await latestRsvp(other.id);
+    const theirs = form.has(`${field}Keep`) ? latest : typed.data;
+    const reply = {
+      attending: theirAnswer.data,
+      dietaryNeeds: theirAnswer.data ? (theirs?.dietaryNeeds ?? []) : [],
+      dietary: theirAnswer.data ? (theirs?.dietary ?? null) : null,
+    };
+    // They may have answered for themselves, so don't claim an answer that hasn't changed.
+    if (latest && sameAnswer(latest, reply)) continue;
+    replies.push({ guestId: other.id, sentBy: guest.id, ...reply });
   }
 
   await db.insert(rsvps).values(replies);
   return { error: null, reply: await getGuestReply(guest) };
 }
+
+type Answer = Pick<typeof rsvps.$inferSelect, "attending" | "dietaryNeeds" | "dietary">;
+
+const sameAnswer = (a: Answer, b: Answer) =>
+  a.attending === b.attending &&
+  a.dietary === b.dietary &&
+  a.dietaryNeeds.toSorted().join() === b.dietaryNeeds.toSorted().join();
 
 function firstIssue(error: z.ZodError): string {
   return error.issues[0]?.message ?? "Please check the form";

@@ -13,6 +13,7 @@ import { createMemoryDataSource } from "@cotera/griddle/memory";
 import { createGridController } from "@cotera/griddle/source";
 import {
   createContext,
+  Fragment,
   useContext,
   useEffect,
   useRef,
@@ -20,10 +21,11 @@ import {
   useTransition,
 } from "react";
 import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
+import { formatLinks, parseLinks } from "@/guest-links";
 import type { GuestRow } from "@/server/guest-table";
 import { removeGuest, saveGuests } from "../actions";
 import { GuestPhoto } from "./guest-photo";
-import { LinkPlusOne, type PlusOneChoice } from "./link-plus-one";
+import { LinkGuests } from "./link-guests";
 
 type Column = DataGridColumn<GuestRow>;
 
@@ -58,14 +60,23 @@ const columns: Column[] = [
       <PhotoCell rowId={row.id} name={row.name} url={row.photo} />
     ),
   },
+  column("nickname", "Nickname", { editable: true, width: 140 }),
   column("responded", "Responded", { type: "boolean", width: 130 }),
-  column("plusOne", "+1", {
-    width: 250,
-    // It holds a guest's id, which means nothing in a sort or a filter.
+  column("linked", "Can RSVP for", {
+    width: 280,
+    // It holds guests' ids, which mean nothing in a sort or a filter.
     sortable: false,
     filterable: false,
-    renderCell: (cell) => <PlusOne cell={cell} />,
+    renderCell: ({ row }) => <LinkedGuests row={row} />,
   }),
+  {
+    id: "linkedBy",
+    header: "Linked by",
+    type: "text",
+    width: 180,
+    getValue: (row) => row.linkedBy.map(({ name }) => name).join(", "),
+    renderCell: ({ row }) => <RowLinks to={row.linkedBy} />,
+  },
   column("reply", "Reply", {
     type: "category",
     editable: true,
@@ -86,7 +97,7 @@ const columns: Column[] = [
   column("main", "Main", { editable: true, width: 150 }),
   column("dessert", "Dessert", { editable: true, width: 150 }),
   column("notes", "Notes", { editable: true, width: 220 }),
-  column("phone", "Mobile", { width: 150 }),
+  column("phone", "Mobile", { editable: true, width: 160 }),
   column("optedOut", "Opted out of texts", { type: "boolean", width: 170 }),
   column("repliedAt", "Last updated", {
     type: "timestamp",
@@ -112,120 +123,67 @@ type Links = {
   /** The rows as last saved. */
   saved: GuestRow[];
   goTo: (rowId: string) => void;
-  /** Opens the search for somebody to link as this guest's +1. */
-  linkPlusOne: (row: GuestRow) => void;
+  /** Opens the search for people this guest can RSVP for. */
+  editLinks: (row: GuestRow) => void;
 };
 const LinksContext = createContext<Links>({
   saved: [],
   goTo: () => {},
-  linkPlusOne: () => {},
+  editLinks: () => {},
   setError: () => {},
 });
 
-const LINK = "link";
+/** The people a guest can RSVP for, and a button to change them. */
+function LinkedGuests({ row }: { row: GuestRow }) {
+  const { saved, editLinks } = useContext(LinksContext);
+  if (row.linked === null) return "";
+  const { guestIds, plusOne } = parseLinks(row.linked);
+  const linked = saved
+    .filter((guest) => isListed(guest) && guestIds.includes(guestIdOf(guest)))
+    .map(({ id, name }) => ({ rowId: id, name }));
+  if (plusOne && row.unlistedName) {
+    linked.push({
+      rowId: `${row.id}${row.unlistedName}`,
+      name: row.unlistedName,
+    });
+  }
+  return (
+    <span className="flex items-center gap-3">
+      <button
+        type="button"
+        aria-label={`Link guests to ${row.name}`}
+        className="shrink-0 border border-ink/40 px-2 hover:bg-burgundy/10"
+        onKeyDown={keepKeys}
+        onClick={() => editLinks(row)}
+      >
+        {row.linked ? "Edit" : "Link +1…"}
+      </button>
+      <span className="truncate">
+        <RowLinks to={linked} />
+        {plusOne &&
+          !row.unlistedName &&
+          (linked.length > 0 ? ", and a +1" : "A +1, no name yet")}
+      </span>
+    </span>
+  );
+}
 
-/**
- * Picks a guest's +1 and jumps to their row. It has its own dropdown, because the grid's can only
- * offer the same choices on every row.
- */
-function PlusOne({ cell }: { cell: DataGridCellContext<GuestRow> }) {
-  const { saved, goTo, linkPlusOne } = useContext(LinksContext);
-  const { row } = cell;
-  if (row.plusOneOf) {
-    const { rowId, name } = row.plusOneOf;
-    return (
+/** Names that jump to those people's rows. */
+function RowLinks({ to }: { to: GuestRow["linkedBy"] }) {
+  const { goTo } = useContext(LinksContext);
+  return to.map(({ rowId, name }, index) => (
+    <Fragment key={rowId}>
+      {index > 0 && ", "}
       <button
         type="button"
         className="underline"
         onKeyDown={keepKeys}
         onClick={() => goTo(rowId)}
       >
-        {name}&rsquo;s +1
+        {name}
       </button>
-    );
-  }
-
-  const linked = saved.find(
-    (guest) => isListed(guest) && guestIdOf(guest) === row.plusOne,
-  );
-  const unlisted = saved.find(
-    (guest) =>
-      row.plusOne === "unlisted" &&
-      !isListed(guest) &&
-      guest.plusOneOf?.rowId === row.id,
-  );
-  const target = linked ?? unlisted;
-  return (
-    <span className="flex items-center gap-2">
-      <select
-        aria-label={`${row.name}'s +1`}
-        value={row.plusOne ?? "none"}
-        onChange={(event) => {
-          // The dropdown keeps its old value until somebody is picked.
-          if (event.target.value === LINK) linkPlusOne(row);
-          else cell.commands.commitEdit(event.target.value);
-        }}
-        className="w-44"
-      >
-        <option value="none">No +1</option>
-        <option value="unlisted">
-          {row.unlistedName
-            ? `${row.unlistedName} (not on the list)`
-            : "Has a +1, no name yet"}
-        </option>
-        {linked && <option value={guestIdOf(linked)}>{linked.name}</option>}
-        <option value={LINK}>
-          {linked ? "Link someone else…" : "Link +1…"}
-        </option>
-      </select>
-      {target && (
-        <button
-          type="button"
-          aria-label={`Go to ${target.name}`}
-          title={`Go to ${target.name}`}
-          className="px-1"
-          onKeyDown={keepKeys}
-          onClick={() => goTo(target.id)}
-        >
-          &rarr;
-        </button>
-      )}
-    </span>
-  );
-}
-
-/** Everybody else on the guest list, with the reason if they can't be this guest's +1. */
-function plusOneChoices(
-  row: GuestRow,
-  saved: GuestRow[],
-  /** Each guest's +1 on screen, including unsaved changes. */
-  plusOneOnScreen: (guest: GuestRow) => string | null,
-): PlusOneChoice[] {
-  const listed = saved.filter(isListed);
-  const nameOfPlusOne = (id: string | null) =>
-    listed.find((guest) => guestIdOf(guest) === id)?.name;
-  return listed
-    .filter((guest) => guest.id !== row.id)
-    .map((guest) => {
-      const own = plusOneOnScreen(guest);
-      const holder = listed.find(
-        (other) =>
-          other.id !== row.id && plusOneOnScreen(other) === guestIdOf(guest),
-      );
-      let unavailable: string | null = null;
-      if (holder) unavailable = `${holder.name}’s +1`;
-      else if (own !== null && own !== "none")
-        unavailable = `Has a +1${nameOfPlusOne(own) ? `, ${nameOfPlusOne(own)}` : ""}`;
-      // They've been freed up on screen, but saving both changes at once could clash.
-      else if (guest.plusOne !== "none" && guest.plusOneOf?.rowId !== row.id)
-        unavailable = "Save your changes first";
-      return {
-        guestId: guestIdOf(guest),
-        name: guest.name,
-        phone: guest.phone,
-        unavailable,
-      };
-    });
+    </Fragment>
+  ));
 }
 
 function PhotoCell(props: { rowId: string; name: string; url: string | null }) {
@@ -407,12 +365,6 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
     trackEdit({ rowId, columnId, value });
   }
 
-  function plusOneOnScreen(guest: GuestRow): string | null {
-    const pending =
-      viewModel.pendingEdits.snapshot()[dataGridEditKey(guest.id, "plusOne")];
-    return pending ? String(pending.value) : guest.plusOne;
-  }
-
   async function save(edits: DataGridCellEdit[]) {
     setError(null);
     const result = await saveGuests(
@@ -439,7 +391,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
       )}
       <div ref={frame} className="h-[70dvh] border-2 border-ink">
         <LinksContext
-          value={{ saved: rows, goTo, setError, linkPlusOne: setLinking }}
+          value={{ saved: rows, goTo, setError, editLinks: setLinking }}
         >
           {grid && (
             <DataGrid
@@ -479,11 +431,18 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
         </LinksContext>
       </div>
       {linking && (
-        <LinkPlusOne
+        <LinkGuests
           name={linking.name}
-          choices={plusOneChoices(linking, rows, plusOneOnScreen)}
-          onPick={(guestId) =>
-            edit({ rowId: linking.id, columnId: "plusOne", value: guestId })
+          links={parseLinks(linking.linked ?? "")}
+          choices={rows
+            .filter((guest) => isListed(guest) && guest.id !== linking.id)
+            .map((guest) => ({ ...guest, guestId: guestIdOf(guest) }))}
+          onSave={(links) =>
+            edit({
+              rowId: linking.id,
+              columnId: "linked",
+              value: formatLinks(links),
+            })
           }
           onClose={() => setLinking(null)}
         />

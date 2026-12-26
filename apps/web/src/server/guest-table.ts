@@ -4,14 +4,17 @@ import {
   db,
   desc,
   eq,
+  guestLinks,
   guests,
-  isNull,
+  inArray,
   ne,
   placeSettings,
   rsvps,
 } from "@wedding/db";
+import { normalizePhone } from "@wedding/sms";
 import { z } from "zod";
 import { DIETARY_NEEDS } from "@/dietary";
+import { formatLinks, type GuestLinks, parseLinks } from "@/guest-links";
 import { guestPhotoLinker } from "./guest-photos";
 
 export const REPLIES = ["Coming", "Can't come"] as const;
@@ -20,6 +23,8 @@ export const REPLIES = ["Coming", "Can't come"] as const;
 export type GuestRow = {
   id: string;
   name: string;
+  /** What the site calls them instead. */
+  nickname: string | null;
   /** A link to their photo. */
   photo: string | null;
   responded: boolean;
@@ -30,15 +35,12 @@ export type GuestRow = {
   main: string | null;
   dessert: string | null;
   notes: string | null;
-  /**
-   * Their +1, who they can RSVP for: another guest's id, "unlisted" for someone who isn't on the
-   * guest list, or "none". Null for people who are a +1 themselves.
-   */
-  plusOne: string | null;
-  /** The name they gave for an unlisted +1. */
+  /** Who they can RSVP for, from `formatLinks`. Null for a +1 who isn't on the guest list. */
+  linked: string | null;
+  /** The name they gave for a +1 who isn't on the guest list. */
   unlistedName: string | null;
-  /** Whose +1 they are. */
-  plusOneOf: { rowId: string; name: string } | null;
+  /** Everyone who can RSVP for them. */
+  linkedBy: { rowId: string; name: string }[];
   /** Set when somebody else sent this person's latest answer. */
   answeredBy: string | null;
   repliedAt: string | null;
@@ -64,17 +66,17 @@ const needColumns = (needs: DietaryNeed[]) =>
   ) as Record<DietaryNeed, boolean>;
 
 export async function loadGuestRows(): Promise<GuestRow[]> {
-  const [replies, guestList, settings, linkPhoto] = await Promise.all([
+  const [replies, guestList, settings, links, linkPhoto] = await Promise.all([
     db.select().from(rsvps).orderBy(desc(rsvps.createdAt)),
     db.select().from(guests).orderBy(guests.name),
     db.select().from(placeSettings),
+    db.select().from(guestLinks),
     guestPhotoLinker(),
   ]);
   const historyOf = Map.groupBy(replies, (rsvp) => rsvp.guestId);
   const nameOf = new Map(guestList.map((guest) => [guest.id, guest.name]));
-  const listedPartnerOf = new Map(
-    guestList.map((guest) => [guest.partnerOf, guest]),
-  );
+  const linksFrom = Map.groupBy(links, (link) => link.guestId);
+  const linksTo = Map.groupBy(links, (link) => link.linkedId);
   const settingFor = new Map(
     settings.map((setting) => [
       rowIdOf(setting.guestId, setting.partnerName),
@@ -101,27 +103,26 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
     );
     const sender =
       latest?.sentBy === guest.id ? null : nameOf.get(latest?.sentBy ?? "");
-    const listedPartner = listedPartnerOf.get(guest.id);
-    const partnerName = listedPartner ? null : latest?.partnerName;
+    const partnerName = latest?.partnerName;
     const id = rowIdOf(guest.id);
     const row: GuestRow = {
       id,
       name: guest.name,
+      nickname: guest.nickname,
       responded: latest !== undefined,
       reply: latest ? replyOf(latest.attending) : null,
       ...needColumns(latest?.dietaryNeeds ?? []),
       dietary: latest?.dietary ?? null,
       ...settingsFor(id),
-      plusOne: guest.partnerOf
-        ? null
-        : (listedPartner?.id ?? (guest.isPrimary ? "unlisted" : "none")),
+      linked: formatLinks({
+        guestIds: (linksFrom.get(guest.id) ?? []).map((link) => link.linkedId),
+        plusOne: guest.canBringPlusOne,
+      }),
       unlistedName: partnerName ?? null,
-      plusOneOf: guest.partnerOf
-        ? {
-            rowId: rowIdOf(guest.partnerOf),
-            name: nameOf.get(guest.partnerOf) ?? "",
-          }
-        : null,
+      linkedBy: (linksTo.get(guest.id) ?? []).map(({ guestId }) => ({
+        rowId: rowIdOf(guestId),
+        name: nameOf.get(guestId) ?? "",
+      })),
       answeredBy: sender ?? null,
       repliedAt: latest?.createdAt.toISOString() ?? null,
       change:
@@ -137,13 +138,14 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       ...row,
       id: partnerId,
       name: partnerName,
+      nickname: null,
       reply: "Coming",
       ...needColumns(latest.partnerDietaryNeeds),
       dietary: latest.partnerDietary,
       ...settingsFor(partnerId),
-      plusOne: null,
+      linked: null,
       unlistedName: null,
-      plusOneOf: { rowId: id, name: guest.name },
+      linkedBy: [{ rowId: id, name: guest.name }],
       answeredBy: sender ?? guest.name,
       change: null,
       phone: latest.partnerPhone,
@@ -159,6 +161,23 @@ const optionalText = z
   .max(500, "Please keep it under 500 characters")
   .transform((value) => value || null)
   .nullable();
+
+export const nicknameInput = optionalText;
+
+/** Can be blank, for somebody whose number isn't known yet. */
+export const phoneInput = z
+  .string()
+  .nullable()
+  .transform((value, ctx) => {
+    if (!value?.trim()) return null;
+    const phone = normalizePhone(value);
+    if (phone) return phone;
+    ctx.addIssue({
+      code: "custom",
+      message: `${value.trim()} doesn't look like a phone number`,
+    });
+    return z.NEVER;
+  });
 
 const REPLY_NEEDED = "A reply can't be blank. Pick Coming or Can't come.";
 
@@ -189,9 +208,19 @@ export const guestEditsInput = z
           value: z.enum(REPLIES, REPLY_NEEDED),
         }),
         z.object({
-          columnId: z.literal("plusOne"),
-          value: z.union([z.literal(["none", "unlisted"]), z.uuid()]),
+          columnId: z.literal("linked"),
+          value: z
+            .string()
+            .transform(parseLinks)
+            .pipe(
+              z.object({
+                guestIds: z.array(z.uuid()).max(100),
+                plusOne: z.boolean(),
+              }),
+            ),
         }),
+        z.object({ columnId: z.literal("nickname"), value: nicknameInput }),
+        z.object({ columnId: z.literal("phone"), value: phoneInput }),
         z.object({
           columnId: z.enum(DIETARY_NEEDS),
           value: z
@@ -213,13 +242,14 @@ const MEAL_COLUMNS = ["starter", "main", "dessert", "notes"] as const;
 type Changes = Partial<
   Pick<
     GuestRow,
+    | "nickname"
+    | "phone"
     | "reply"
     | "dietary"
-    | "plusOne"
     | DietaryNeed
     | (typeof MEAL_COLUMNS)[number]
   >
->;
+> & { linked?: GuestLinks };
 
 /** Thrown to undo the whole save. The message is shown to the admin. */
 class RejectedEdit extends Error {}
@@ -274,13 +304,19 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
     Object.assign(rowId.partnerName ? partners : own, { [columnId]: value });
   }
 
+  if ("nickname" in partners) {
+    throw new RejectedEdit(
+      `${before?.partnerName} isn't on the guest list, so they can't have a nickname. Add them as a guest first.`,
+    );
+  }
+  await saveContact(tx, guest, own);
+
   // Somebody who no longer has an unlisted +1 isn't bringing the one they named.
-  const dropsPartner =
-    own.plusOne && own.plusOne !== "unlisted" && before?.partnerName;
+  const dropsPartner = own.linked && !own.linked.plusOne && before?.partnerName;
   const changesReply = [own, partners].some((edit) =>
     ["reply", "dietary", ...DIETARY_NEEDS].some((column) => column in edit),
   );
-  if (changesReply || dropsPartner) {
+  if (changesReply || dropsPartner || "phone" in partners) {
     const reply = own.reply ?? (before && replyOf(before.attending));
     if (!reply)
       throw new RejectedEdit(
@@ -297,7 +333,9 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
       dietaryNeeds: mergeNeeds(own, before?.dietaryNeeds),
       dietary: "dietary" in own ? own.dietary : before?.dietary,
       partnerName,
-      partnerPhone: partnerName ? before?.partnerPhone : null,
+      partnerPhone:
+        partnerName &&
+        ("phone" in partners ? partners.phone : before?.partnerPhone),
       partnerDietaryNeeds: partnerName
         ? mergeNeeds(partners, before?.partnerDietaryNeeds)
         : [],
@@ -307,50 +345,58 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
     });
   }
 
-  if (own.plusOne) await savePlusOne(tx, guest, own.plusOne);
+  if (own.linked) await saveLinks(tx, guestId, own.linked);
   await saveMeal(tx, guestId, "", own);
   await saveMeal(tx, guestId, before?.partnerName ?? "", partners);
+}
+
+async function saveContact(
+  tx: Transaction,
+  guest: typeof guests.$inferSelect,
+  { nickname = guest.nickname, phone = guest.phone }: Changes,
+) {
+  if (nickname === guest.nickname && phone === guest.phone) return;
+  if (phone && phone !== guest.phone) {
+    const [owner] = await tx
+      .select({ name: guests.name })
+      .from(guests)
+      .where(eq(guests.phone, phone));
+    if (owner) throw new RejectedEdit(`${owner.name} already has ${phone}.`);
+  }
+  await tx
+    .update(guests)
+    .set({ nickname, phone, updatedAt: new Date() })
+    .where(eq(guests.id, guest.id));
 }
 
 const mergeNeeds = (changes: Changes, before: DietaryNeed[] = []) =>
   DIETARY_NEEDS.filter((need) => changes[need] ?? before.includes(need));
 
-async function savePlusOne(
+async function saveLinks(
   tx: Transaction,
-  guest: typeof guests.$inferSelect,
-  plusOne: string,
+  guestId: string,
+  { guestIds, plusOne }: GuestLinks,
 ) {
-  if (guest.partnerOf) {
+  await tx
+    .update(guests)
+    .set({ canBringPlusOne: plusOne })
+    .where(eq(guests.id, guestId));
+  await tx.delete(guestLinks).where(eq(guestLinks.guestId, guestId));
+  if (guestIds.length === 0) return;
+  // Locked so that nobody can be removed before they're linked.
+  const others = await tx
+    .select({ id: guests.id })
+    .from(guests)
+    .where(and(inArray(guests.id, guestIds), ne(guests.id, guestId)))
+    .for("share");
+  if (others.length !== new Set(guestIds).size) {
     throw new RejectedEdit(
-      `${guest.name} is already somebody's +1. Reload the page.`,
+      "Somebody you linked has been removed from the guest list. Reload the page.",
     );
   }
   await tx
-    .update(guests)
-    .set({ partnerOf: null })
-    .where(eq(guests.partnerOf, guest.id));
-  await tx
-    .update(guests)
-    .set({ isPrimary: plusOne !== "none" })
-    .where(eq(guests.id, guest.id));
-  if (plusOne === "none" || plusOne === "unlisted") return;
-  const linked = await tx
-    .update(guests)
-    .set({ partnerOf: guest.id })
-    .where(
-      and(
-        eq(guests.id, plusOne),
-        ne(guests.id, guest.id),
-        eq(guests.isPrimary, false),
-        isNull(guests.partnerOf),
-      ),
-    )
-    .returning({ id: guests.id });
-  if (linked.length === 0) {
-    throw new RejectedEdit(
-      `${guest.name}'s +1 is already linked to somebody else.`,
-    );
-  }
+    .insert(guestLinks)
+    .values(others.map(({ id }) => ({ guestId, linkedId: id })));
 }
 
 async function saveMeal(

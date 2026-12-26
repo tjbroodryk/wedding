@@ -25,11 +25,13 @@ const updatedAt = () =>
 export const guests = pgTable("guests", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
-  /** E.164, e.g. +447700900123. */
-  phone: text("phone").notNull().unique(),
-  /** Can answer the RSVP for a partner as well, whether or not the partner is on this list. */
-  isPrimary: boolean("is_primary").notNull().default(false),
-  /** The primary guest who can answer for this one. */
+  /** What the site calls them. The admin portal uses their full name. */
+  nickname: text("nickname"),
+  /** E.164, e.g. +447700900123. Without one they can't open the site or be texted. */
+  phone: text("phone").unique(),
+  /** May bring somebody who isn't on this list, and names them in their reply. */
+  canBringPlusOne: boolean("is_primary").notNull().default(false),
+  /** Replaced by `guestLinks`. Only here for the version being replaced, so drop it in a later deploy. */
   partnerOf: uuid("partner_of")
     .unique()
     .references((): AnyPgColumn => guests.id, { onDelete: "set null" }),
@@ -38,6 +40,24 @@ export const guests = pgTable("guests", {
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });
+
+/** Lets one guest answer the RSVP for another. It only works one way unless there's a row for each. */
+export const guestLinks = pgTable(
+  "guest_links",
+  {
+    guestId: uuid("guest_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+    /** Who they can answer for. */
+    linkedId: uuid("linked_id")
+      .notNull()
+      .references(() => guests.id, { onDelete: "cascade" }),
+  },
+  (table) => [
+    primaryKey({ columns: [table.guestId, table.linkedId] }),
+    index("guest_links_linked_id_idx").on(table.linkedId),
+  ],
+);
 
 export const smsBroadcasts = pgTable("sms_broadcasts", {
   id: uuid("id").primaryKey(),
@@ -92,7 +112,7 @@ export const dietaryNeed = pgEnum("dietary_need", [
   "vegan",
   "pescatarian",
   "gluten_free",
-  "coeliac",
+  "nut_allergy",
 ]);
 export type DietaryNeed = (typeof dietaryNeed.enumValues)[number];
 
@@ -104,13 +124,13 @@ export const rsvps = pgTable(
     guestId: uuid("guest_id")
       .notNull()
       .references(() => guests.id, { onDelete: "cascade" }),
-    /** Who filled in the form: the guest, or the primary guest answering for them. */
+    /** Who filled in the form: the guest, or somebody linked to them. */
     sentBy: uuid("sent_by").references(() => guests.id, { onDelete: "set null" }),
     attending: boolean("attending").notNull(),
     dietaryNeeds: dietaryNeed("dietary_needs").array().notNull().default([]),
     /** Allergies, and anything else that isn't one of the options. */
     dietary: text("dietary"),
-    /** Set when a primary guest brings someone who isn't on the guest list. */
+    /** Set when they bring someone who isn't on the guest list. */
     partnerName: text("partner_name"),
     /** Their number, in the same form as a guest's. It doesn't let them into the site. */
     partnerPhone: text("partner_phone"),

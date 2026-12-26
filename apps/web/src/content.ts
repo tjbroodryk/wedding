@@ -1,3 +1,5 @@
+import { listNames } from "./list-names";
+
 /** Words that rarely change. The date, venue and guest information come from the database. */
 export const content = {
   names: ["TJ", "Jo"],
@@ -16,18 +18,19 @@ export const replyNotes = {
     "Practise your happy crying",
     "No backing out now",
   ],
-  bothComing: (partner: string) => [
-    `We're so excited to see you and ${partner}`,
-    `Hope you and ${partner} are hyped`,
-    `Dancing will be done... by you and ${partner}`,
-    `Fred's saving a spritz for you and ${partner}`,
-    `Tell ${partner} to start stretching`,
-    `You and ${partner}? What a line-up`,
+  /** With everyone else who's coming. */
+  togetherComing: (others: readonly string[]) => [
+    `We're so excited to see ${listNames(["you", ...others])}`,
+    `Hope ${listNames(["you", ...others])} are hyped`,
+    `Dancing will be done... by ${listNames(["you", ...others])}`,
+    `Fred's saving a spritz for ${listNames(["you", ...others])}`,
+    `Tell ${listNames(others)} to start stretching`,
+    `${listNames(["You", ...others])}? What a line-up`,
   ],
-  onlyPartnerComing: (partner: string) => [
-    `We'll miss you, but can't wait to see ${partner}`,
-    `We'll look after ${partner} for you`,
-    `${partner} will have to dance for two`,
+  onlyOthersComing: (others: readonly string[]) => [
+    `We'll miss you, but can't wait to see ${listNames(others)}`,
+    `We'll look after ${listNames(others)} for you`,
+    ...(others.length === 1 ? [`${others[0]} will have to dance for two`] : []),
   ],
   notComing: [
     "We're sorry you can't make it",

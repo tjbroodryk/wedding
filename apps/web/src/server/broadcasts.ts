@@ -1,4 +1,15 @@
-import { and, db, eq, guests, inArray, isNull, smsBroadcasts, smsMessages, sql } from "@wedding/db";
+import {
+  and,
+  db,
+  eq,
+  guests,
+  inArray,
+  isNotNull,
+  isNull,
+  smsBroadcasts,
+  smsMessages,
+  sql,
+} from "@wedding/db";
 import { createSmsSender, type SmsSender } from "@wedding/sms";
 import { appUrl } from "./app-url";
 
@@ -19,7 +30,13 @@ export async function createBroadcast(input: {
     const recipients = await tx
       .select({ id: guests.id, phone: guests.phone })
       .from(guests)
-      .where(and(inArray(guests.id, input.guestIds), isNull(guests.smsOptedOutAt)));
+      .where(
+        and(
+          inArray(guests.id, input.guestIds),
+          isNotNull(guests.phone),
+          isNull(guests.smsOptedOutAt),
+        ),
+      );
     if (recipients.length === 0) return 0;
 
     const inserted = await tx
@@ -32,7 +49,7 @@ export async function createBroadcast(input: {
         recipients.map((guest) => ({
           broadcastId: input.id,
           guestId: guest.id,
-          toPhone: guest.phone,
+          toPhone: guest.phone!,
         })),
       );
     }
@@ -110,7 +127,10 @@ async function deliver(send: SmsSender, message: ClaimedMessage, body: string): 
         .where(thisMessage);
       return;
     case "rejected":
-      await db.update(smsMessages).set({ status: "failed", error: result.error }).where(thisMessage);
+      await db
+        .update(smsMessages)
+        .set({ status: "failed", error: result.error })
+        .where(thisMessage);
       if (result.optedOut && message.guestId) {
         await db
           .update(guests)

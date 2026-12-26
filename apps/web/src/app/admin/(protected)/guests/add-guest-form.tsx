@@ -12,8 +12,12 @@ export function AddGuestForm() {
         <input name="name" required className="field" />
       </label>
       <label className="grid gap-1 text-sm font-medium">
-        Mobile
-        <input name="phone" type="tel" required className="field" />
+        Nickname (optional)
+        <input name="nickname" maxLength={200} className="field" />
+      </label>
+      <label className="grid gap-1 text-sm font-medium">
+        Mobile (optional)
+        <input name="phone" type="tel" className="field" />
       </label>
       <button disabled={pending} className="button">
         Add guest

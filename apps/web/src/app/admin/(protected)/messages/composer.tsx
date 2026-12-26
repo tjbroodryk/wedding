@@ -10,7 +10,7 @@ export function Composer({ broadcastId, recipients }: { broadcastId: string; rec
   const [body, setBody] = useState("");
   const [selected, setSelected] = useState(() => new Set(recipients.map((guest) => guest.id)));
 
-  if (recipients.length === 0) return <p>Add some guests before sending a message.</p>;
+  if (recipients.length === 0) return <p>Add a guest with a mobile number before sending a message.</p>;
 
   function toggle(id: string) {
     const next = new Set(selected);

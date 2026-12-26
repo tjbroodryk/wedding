@@ -23,8 +23,9 @@ export default async function GuestsPage() {
         <>
           <p className="mb-3 text-ink/70">
             Double-click a cell to edit it, or move with the arrow keys and
-            press Enter. Only guests with a +1 set here are asked about one when
-            they RSVP.
+            press Enter. The site calls guests by their nickname if they have
+            one. They need a mobile number to open the site themselves, or
+            somebody linked to them can RSVP for them.
           </p>
           <GuestGrid rows={rows} />
         </>

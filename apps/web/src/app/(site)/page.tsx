@@ -12,7 +12,7 @@ import { Tortoise } from "@/components/tortoise";
 import { VenueCard } from "@/components/venue-card";
 import { WrittenText } from "@/components/written-text";
 import { content } from "@/content";
-import { currentGuest } from "@/server/guest-session";
+import { currentGuest, displayName } from "@/server/guest-session";
 import { loadPhotos } from "@/server/photos";
 import { loadGuestSnap } from "@/server/guest-photos";
 import { getGuestReply, replyNote } from "@/server/replies";
@@ -42,7 +42,7 @@ export default async function HomePage() {
       <EnvelopeHero
         names={names}
         tagline={tagline}
-        letter={{ guest: guest.name, date, venue: venue.name, replyNote: replyNote(reply) }}
+        letter={{ guest: displayName(guest), date, venue: venue.name, replyNote: replyNote(reply) }}
       />
       <Countryside names={names} reply={reply} snap={snap}>
         <InfoCard

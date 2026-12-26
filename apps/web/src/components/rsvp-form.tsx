@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { startTransition, useActionState, useRef, useState } from "react";
+import { Fragment, startTransition, useActionState, useRef, useState } from "react";
 import { leave, type RsvpState, sendRsvp } from "@/app/(site)/actions";
 import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
+import { listNames } from "@/list-names";
 import type { GuestReply } from "@/server/replies";
 import { CardButton, CardPaper, ErrorNote, Line } from "./card";
 import { gsap } from "./gsap";
@@ -68,7 +69,8 @@ function YourReply({
   justSent: boolean;
   onChange: () => void;
 }) {
-  const glasses = Number(reply.attending) + Number(reply.partnerAttending || reply.partnerName !== null);
+  const { coming } = sortReplies(reply);
+  const glasses = Number(reply.attending) + coming.length;
   return (
     <div className="relative mx-auto max-w-xl">
       <div
@@ -101,14 +103,30 @@ function YourReply({
   );
 }
 
-function summarise({ attending, partner, partnerAttending, partnerName }: GuestReply): string {
-  const other = partner ?? partnerName;
-  const otherComing = partner ? partnerAttending : partnerName !== null;
-  if (attending && other && otherComing) return `You and ${other} are coming. We can't wait!`;
-  if (attending && other) return `You're coming, and we'll miss ${other}.`;
-  if (attending) return "You're coming. We can't wait!";
-  if (otherComing) return `${other} is coming, and we'll miss you.`;
-  return "You can't make it. We'll miss you, and we'll raise a glass to you on the day.";
+/** Everyone the guest answered for, by whether they're coming. */
+function sortReplies({ others, partnerName }: GuestReply) {
+  const names = (attending: boolean) =>
+    others.filter((other) => other.attending === attending).map((other) => other.name);
+  return {
+    coming: partnerName ? [...names(true), partnerName] : names(true),
+    missing: names(false),
+  };
+}
+
+function summarise(reply: GuestReply): string {
+  const { coming, missing } = sortReplies(reply);
+  if (reply.attending) {
+    const start =
+      coming.length > 0 ? `${listNames(["You", ...coming])} are coming` : "You're coming";
+    return missing.length > 0
+      ? `${start}, and we'll miss ${listNames(missing)}.`
+      : `${start}. We can't wait!`;
+  }
+  if (coming.length > 0) {
+    const verb = coming.length === 1 ? "is" : "are";
+    return `${listNames(coming)} ${verb} coming, and we'll miss ${listNames(["you", ...missing])}.`;
+  }
+  return `${listNames(["You", ...missing])} can't make it. We'll miss you, and we'll raise a glass to you on the day.`;
 }
 
 function NotYou({ name }: { name: string }) {
@@ -134,13 +152,16 @@ function ReplyCard({
   wagon: Props["wagon"];
   onSent: (reply: GuestReply) => void;
 }) {
-  const { name, partner, canNamePartner } = reply;
+  const { name, others, canNamePartner } = reply;
   const card = useRef<HTMLFormElement>(null);
   const envelope = useRef<SVGSVGElement>(null);
   const [attending, setAttending] = useState(reply.attending);
   const [partnerAttending, setPartnerAttending] = useState(
     // An unlisted +1 has no answer of their own. With no name we can't tell a no from a new +1.
-    reply.partnerName ? true : reply.partnerAttending,
+    reply.partnerName ? true : null,
+  );
+  const [othersAttending, setOthersAttending] = useState(
+    () => new Map(others.map((other) => [other.id, other.attending])),
   );
   const [partnerName, setPartnerName] = useState(reply.partnerName ?? "");
 
@@ -151,7 +172,7 @@ function ReplyCard({
       if (wagon.current && card.current && envelope.current) {
         await postReply(
           { card: card.current, envelope: envelope.current, wagon: wagon.current },
-          { petals: Boolean(sent.attending || sent.partnerAttending) },
+          { petals: Boolean(sent.attending || sent.others.some((other) => other.attending)) },
         );
       }
       startTransition(() => onSent(sent));
@@ -185,7 +206,9 @@ function ReplyCard({
   }
 
   const samePartner = partnerName.trim() === reply.partnerName;
-  const glasses = Number(attending) + Number(partnerAttending && (partner !== null || attending));
+  const glasses = [attending, canNamePartner && attending && partnerAttending, ...othersAttending.values()].filter(
+    Boolean,
+  ).length;
   return (
     <>
       <form ref={card} onSubmit={submit} className="relative grid grid-cols-1 gap-3 px-7 py-7 font-display text-xl font-medium sm:px-12 sm:text-2xl">
@@ -210,23 +233,23 @@ function ReplyCard({
         />
         {attending && <Dietary field="dietary" whose="My" saved={reply.hasDietary} />}
 
-        {partner && (
-          <>
+        {others.map(({ id, name, hasDietary }) => (
+          <Fragment key={id}>
             <Answer
-              who={partner}
-              question={`Can ${partner} come?`}
-              field="partnerAttending"
-              answer={partnerAttending}
+              who={name}
+              question={`Can ${name} come?`}
+              field={`attending-${id}`}
+              answer={othersAttending.get(id) ?? null}
               onAnswer={(answer) => {
-                setPartnerAttending(answer);
+                setOthersAttending(new Map(othersAttending).set(id, answer));
                 thud();
               }}
             />
-            {partnerAttending && (
-              <Dietary field="partnerDietary" whose="Their" saved={reply.partnerHasDietary} />
+            {othersAttending.get(id) && (
+              <Dietary field={`dietary-${id}`} whose={`${name}'s`} saved={hasDietary} />
             )}
-          </>
-        )}
+          </Fragment>
+        ))}
 
         {canNamePartner && attending && (
           <>
@@ -342,8 +365,9 @@ function Dietary({
   whose,
   saved,
 }: {
-  field: "dietary" | "partnerDietary";
-  whose: "My" | "Their";
+  field: string;
+  /** "My", "Their" or somebody's name. */
+  whose: string;
   /** They've told us before. Their answer isn't sent to the browser, so it can't be shown. */
   saved: boolean;
 }) {
@@ -356,7 +380,7 @@ function Dietary({
         <button
           type="button"
           onClick={() => setChanging(true)}
-          aria-label={`Change ${whose.toLowerCase()} dietary needs`}
+          aria-label={`Change ${whose === "My" ? "my" : whose} dietary needs`}
           className="text-base underline underline-offset-4"
         >
           Change

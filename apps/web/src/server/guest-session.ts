@@ -7,6 +7,10 @@ const ONE_YEAR = 60 * 60 * 24 * 365;
 
 export type Guest = typeof guests.$inferSelect;
 
+/** What to call a guest on the site. */
+export const displayName = (guest: Pick<Guest, "name" | "nickname">) =>
+  guest.nickname ?? guest.name;
+
 /** The guest this browser belongs to, or null if nobody has entered a number yet. */
 export async function currentGuest(): Promise<Guest | null> {
   const [id, signature] = (await cookies()).get(COOKIE)?.value.split(".") ?? [];

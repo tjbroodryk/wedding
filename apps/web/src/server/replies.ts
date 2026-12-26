@@ -1,6 +1,6 @@
-import { db, desc, eq, guests, rsvps } from "@wedding/db";
+import { db, desc, eq, guestLinks, guests, rsvps } from "@wedding/db";
 import { replyNotes } from "@/content";
-import type { Guest } from "./guest-session";
+import { displayName, type Guest } from "./guest-session";
 
 /**
  * Everything the RSVP section needs. It goes to the browser, so it leaves out dietary details and
@@ -8,13 +8,12 @@ import type { Guest } from "./guest-session";
  */
 export type GuestReply = {
   name: string;
-  /** A partner on the guest list, who this guest can answer for. */
-  partner: string | null;
+  /** People on the guest list who this guest can answer for. */
+  others: { id: string; name: string; attending: boolean | null; hasDietary: boolean }[];
   /** Can bring a partner who isn't on the guest list. */
   canNamePartner: boolean;
   /** Null until somebody has answered. */
   attending: boolean | null;
-  partnerAttending: boolean | null;
   /** The unlisted partner they said they're bringing. */
   partnerName: string | null;
   hasPartnerPhone: boolean;
@@ -26,10 +25,15 @@ export type GuestReply = {
   complete: boolean;
 };
 
-export async function listedPartner(guest: Guest): Promise<Guest | null> {
-  if (!guest.isPrimary) return null;
-  const [partner] = await db.select().from(guests).where(eq(guests.partnerOf, guest.id));
-  return partner ?? null;
+/** Everyone on the guest list who this guest can answer for. */
+export async function linkedGuests(guest: Guest): Promise<Guest[]> {
+  const rows = await db
+    .select({ linked: guests })
+    .from(guestLinks)
+    .innerJoin(guests, eq(guests.id, guestLinks.linkedId))
+    .where(eq(guestLinks.guestId, guest.id))
+    .orderBy(guests.name);
+  return rows.map(({ linked }) => linked);
 }
 
 export async function latestRsvp(guestId: string) {
@@ -43,31 +47,40 @@ export async function latestRsvp(guestId: string) {
 }
 
 export async function getGuestReply(guest: Guest): Promise<GuestReply> {
-  const partner = await listedPartner(guest);
-  const [own, partners] = await Promise.all([
+  const [own, others] = await Promise.all([
     latestRsvp(guest.id),
-    partner ? latestRsvp(partner.id) : null,
+    linkedGuests(guest).then((linked) =>
+      Promise.all(
+        linked.map(async (other) => {
+          const latest = await latestRsvp(other.id);
+          return {
+            id: other.id,
+            name: displayName(other),
+            attending: latest?.attending ?? null,
+            hasDietary: Boolean(latest?.dietaryNeeds.length || latest?.dietary),
+          };
+        }),
+      ),
+    ),
   ]);
   const [sender] =
     own?.sentBy && own.sentBy !== guest.id
-      ? await db.select({ name: guests.name }).from(guests).where(eq(guests.id, own.sentBy))
+      ? await db
+          .select({ name: guests.name, nickname: guests.nickname })
+          .from(guests)
+          .where(eq(guests.id, own.sentBy))
       : [];
   return {
-    name: guest.name,
-    partner: partner?.name ?? null,
-    canNamePartner: guest.isPrimary && !partner,
+    name: displayName(guest),
+    others,
+    canNamePartner: guest.canBringPlusOne,
     attending: own?.attending ?? null,
-    partnerAttending: partners?.attending ?? null,
-    partnerName: partner ? null : (own?.partnerName ?? null),
-    hasPartnerPhone: Boolean(!partner && own?.partnerPhone),
+    partnerName: own?.partnerName ?? null,
+    hasPartnerPhone: Boolean(own?.partnerPhone),
     hasDietary: Boolean(own?.dietaryNeeds.length || own?.dietary),
-    partnerHasDietary: Boolean(
-      partner
-        ? partners?.dietaryNeeds.length || partners?.dietary
-        : own?.partnerDietaryNeeds.length || own?.partnerDietary,
-    ),
-    answeredBy: sender?.name ?? null,
-    complete: own !== null && (!partner || partners !== null),
+    partnerHasDietary: Boolean(own?.partnerDietaryNeeds.length || own?.partnerDietary),
+    answeredBy: sender ? displayName(sender) : null,
+    complete: own !== null && others.every((other) => other.attending !== null),
   };
 }
 
@@ -82,7 +95,14 @@ export function replyNote(reply: GuestReply): string | null {
 
 function notesFor(reply: GuestReply): string[] | null {
   if (!reply.complete) return null;
-  const partner = reply.partnerAttending ? reply.partner : reply.partnerName;
-  if (reply.attending) return partner ? replyNotes.bothComing(partner) : replyNotes.coming;
-  return partner ? replyNotes.onlyPartnerComing(partner) : replyNotes.notComing;
+  const others = othersComing(reply);
+  if (reply.attending) {
+    return others.length > 0 ? replyNotes.togetherComing(others) : replyNotes.coming;
+  }
+  return others.length > 0 ? replyNotes.onlyOthersComing(others) : replyNotes.notComing;
+}
+
+function othersComing({ others, partnerName }: GuestReply): string[] {
+  const names = others.filter((other) => other.attending).map((other) => other.name);
+  return partnerName ? [...names, partnerName] : names;
 }

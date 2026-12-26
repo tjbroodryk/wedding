@@ -1,7 +1,6 @@
 "use server";
 
 import { db, eq, guests, weddingDetails } from "@wedding/db";
-import { normalizePhone } from "@wedding/sms";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -10,7 +9,13 @@ import { z } from "zod";
 import { auth } from "@/server/auth";
 import { createBroadcast, deliverBroadcast, requeueFailed } from "@/server/broadcasts";
 import { discard, guestPhotoFiles, removeGuestPhoto, setGuestPhoto } from "@/server/guest-photos";
-import { guestEditsInput, rowIdInput, saveGuestEdits } from "@/server/guest-table";
+import {
+  guestEditsInput,
+  nicknameInput,
+  phoneInput,
+  rowIdInput,
+  saveGuestEdits,
+} from "@/server/guest-table";
 import { explainPhotoError, readPhoto, UNUSABLE_PHOTO } from "@/server/photo-upload";
 import { requireAdmin } from "@/server/require-admin";
 
@@ -18,19 +23,17 @@ export type FormState = { error: string | null };
 
 const guestInput = z.object({
   name: z.string().trim().min(1, "Enter a name").max(200),
-  phone: z.string().transform((value, ctx) => {
-    const phone = normalizePhone(value);
-    if (!phone) {
-      ctx.addIssue({ code: "custom", message: "That phone number doesn't look right" });
-      return z.NEVER;
-    }
-    return phone;
-  }),
+  nickname: nicknameInput,
+  phone: phoneInput,
 });
 
 export async function addGuest(_previous: FormState, form: FormData): Promise<FormState> {
   await requireAdmin();
-  const input = guestInput.safeParse({ name: form.get("name"), phone: form.get("phone") });
+  const input = guestInput.safeParse({
+    name: form.get("name"),
+    nickname: form.get("nickname"),
+    phone: form.get("phone"),
+  });
   if (!input.success) return { error: firstIssue(input.error) };
 
   const added = await db
