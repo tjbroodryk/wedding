@@ -162,6 +162,13 @@ const optionalText = z
   .transform((value) => value || null)
   .nullable();
 
+const NAME_NEEDED = "Everyone needs a name";
+export const nameInput = z
+  .string(NAME_NEEDED)
+  .trim()
+  .min(1, NAME_NEEDED)
+  .max(200, "Please keep names under 200 characters");
+
 export const nicknameInput = optionalText;
 
 /** Can be blank, for somebody whose number isn't known yet. */
@@ -219,10 +226,11 @@ export const guestEditsInput = z
               }),
             ),
         }),
+        z.object({ columnId: z.literal("name"), value: nameInput }),
         z.object({ columnId: z.literal("nickname"), value: nicknameInput }),
         z.object({ columnId: z.literal("phone"), value: phoneInput }),
         z.object({
-          columnId: z.enum(DIETARY_NEEDS),
+          columnId: z.enum([...DIETARY_NEEDS, "optedOut"]),
           value: z
             .enum(["true", "false"])
             .transform((value) => value === "true"),
@@ -242,8 +250,10 @@ const MEAL_COLUMNS = ["starter", "main", "dessert", "notes"] as const;
 type Changes = Partial<
   Pick<
     GuestRow,
+    | "name"
     | "nickname"
     | "phone"
+    | "optedOut"
     | "reply"
     | "dietary"
     | DietaryNeed
@@ -312,11 +322,18 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
   await saveContact(tx, guest, own);
 
   // Somebody who no longer has an unlisted +1 isn't bringing the one they named.
+  /** What an unlisted +1 is called after this save. */
+  const partnersName = partners.name ?? before?.partnerName ?? "";
   const dropsPartner = own.linked && !own.linked.plusOne && before?.partnerName;
   const changesReply = [own, partners].some((edit) =>
     ["reply", "dietary", ...DIETARY_NEEDS].some((column) => column in edit),
   );
-  if (changesReply || dropsPartner || "phone" in partners) {
+  if (
+    changesReply ||
+    dropsPartner ||
+    "phone" in partners ||
+    "name" in partners
+  ) {
     const reply = own.reply ?? (before && replyOf(before.attending));
     if (!reply)
       throw new RejectedEdit(
@@ -325,7 +342,7 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
     const attending = reply === "Coming";
     const partnerComing =
       attending && !dropsPartner && partners.reply !== "Can't come";
-    const partnerName = partnerComing ? (before?.partnerName ?? null) : null;
+    const partnerName = partnerComing ? partnersName || null : null;
     // A new row, like a guest changing their reply, so the history is kept.
     await tx.insert(rsvps).values({
       guestId,
@@ -347,15 +364,30 @@ async function saveGuest(tx: Transaction, guestId: string, edits: GuestEdits) {
 
   if (own.linked) await saveLinks(tx, guestId, own.linked);
   await saveMeal(tx, guestId, "", own);
-  await saveMeal(tx, guestId, before?.partnerName ?? "", partners);
+  if (partners.name && before?.partnerName) {
+    await renamePlaceSetting(tx, guestId, before.partnerName, partners.name);
+  }
+  await saveMeal(tx, guestId, partnersName, partners);
 }
 
 async function saveContact(
   tx: Transaction,
   guest: typeof guests.$inferSelect,
-  { nickname = guest.nickname, phone = guest.phone }: Changes,
+  {
+    name = guest.name,
+    nickname = guest.nickname,
+    phone = guest.phone,
+    optedOut = guest.smsOptedOutAt !== null,
+  }: Changes,
 ) {
-  if (nickname === guest.nickname && phone === guest.phone) return;
+  const smsOptedOutAt = optedOut ? (guest.smsOptedOutAt ?? new Date()) : null;
+  if (
+    name === guest.name &&
+    nickname === guest.nickname &&
+    phone === guest.phone &&
+    smsOptedOutAt === guest.smsOptedOutAt
+  )
+    return;
   if (phone && phone !== guest.phone) {
     const [owner] = await tx
       .select({ name: guests.name })
@@ -365,7 +397,7 @@ async function saveContact(
   }
   await tx
     .update(guests)
-    .set({ nickname, phone, updatedAt: new Date() })
+    .set({ name, nickname, phone, smsOptedOutAt, updatedAt: new Date() })
     .where(eq(guests.id, guest.id));
 }
 
@@ -397,6 +429,27 @@ async function saveLinks(
   await tx
     .insert(guestLinks)
     .values(others.map(({ id }) => ({ guestId, linkedId: id })));
+}
+
+/** Meals and photos of unlisted +1s are filed under their name, so they move when it changes. */
+async function renamePlaceSetting(
+  tx: Transaction,
+  guestId: string,
+  from: string,
+  to: string,
+) {
+  const settingOf = (partnerName: string) =>
+    and(
+      eq(placeSettings.guestId, guestId),
+      eq(placeSettings.partnerName, partnerName),
+    );
+  // There may be details from when this guest was bringing somebody of that name before.
+  const [taken] = await tx.select().from(placeSettings).where(settingOf(to));
+  if (taken) return;
+  await tx
+    .update(placeSettings)
+    .set({ partnerName: to })
+    .where(settingOf(from));
 }
 
 async function saveMeal(

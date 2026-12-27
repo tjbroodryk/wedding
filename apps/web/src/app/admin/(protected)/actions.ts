@@ -11,6 +11,7 @@ import { createBroadcast, deliverBroadcast, requeueFailed } from "@/server/broad
 import { discard, guestPhotoFiles, removeGuestPhoto, setGuestPhoto } from "@/server/guest-photos";
 import {
   guestEditsInput,
+  nameInput,
   nicknameInput,
   phoneInput,
   rowIdInput,
@@ -22,7 +23,7 @@ import { requireAdmin } from "@/server/require-admin";
 export type FormState = { error: string | null };
 
 const guestInput = z.object({
-  name: z.string().trim().min(1, "Enter a name").max(200),
+  name: nameInput,
   nickname: nicknameInput,
   phone: phoneInput,
 });

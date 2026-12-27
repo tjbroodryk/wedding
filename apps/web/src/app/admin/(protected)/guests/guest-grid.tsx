@@ -48,7 +48,7 @@ const column = (
 });
 
 const columns: Column[] = [
-  column("name", "Name", { pinned: "left", width: 170 }),
+  column("name", "Name", { pinned: "left", editable: true, width: 170 }),
   {
     id: "photo",
     header: "Photo",
@@ -88,7 +88,7 @@ const columns: Column[] = [
       type: "boolean",
       width: 155,
       renderCell: (cell) => (
-        <NeedBox cell={cell} label={DIETARY_LABELS[need]} />
+        <TickBox cell={cell} label={DIETARY_LABELS[need]} />
       ),
     }),
   ),
@@ -98,7 +98,17 @@ const columns: Column[] = [
   column("dessert", "Dessert", { editable: true, width: 150 }),
   column("notes", "Notes", { editable: true, width: 220 }),
   column("phone", "Mobile", { editable: true, width: 160 }),
-  column("optedOut", "Opted out of texts", { type: "boolean", width: 170 }),
+  column("optedOut", "Opted out of texts", {
+    type: "boolean",
+    width: 170,
+    // Only people on the guest list are ever texted.
+    renderCell: (cell) =>
+      isListed(cell.row) ? (
+        <TickBox cell={cell} label="Opted out of texts" />
+      ) : (
+        ""
+      ),
+  }),
   column("repliedAt", "Last updated", {
     type: "timestamp",
     width: 150,
@@ -201,7 +211,7 @@ function PhotoCell(props: { rowId: string; name: string; url: string | null }) {
 const keepKeys = (event: React.KeyboardEvent) => event.stopPropagation();
 
 /** Ticks in one click, where the grid's own editor is a true or false dropdown. */
-function NeedBox({
+function TickBox({
   cell,
   label,
 }: {
