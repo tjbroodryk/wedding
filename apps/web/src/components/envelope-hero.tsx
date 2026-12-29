@@ -7,6 +7,7 @@ import flowers from "@/assets/flowers.webp";
 import envelopePaper from "@/assets/envelope-paper.webp";
 import lining from "@/assets/lining.webp";
 import { gsap, MOTION_OK, ScrollTrigger, SplitText, useGSAP } from "./gsap";
+import { useGlide } from "./motion-provider";
 import { PhoneLock } from "./phone-lock";
 import { TORN_EDGE } from "./torn-edge";
 import { driftValley, Valley } from "./valley";
@@ -20,6 +21,8 @@ type Props = {
 };
 
 const ENVELOPE_SIZE = "aspect-3/2 w-[min(86vw,36rem,90svh)]";
+/** Marks the point in the animation where the letter is ready to read. */
+const FULLY_OPEN = "fully-open";
 /** The same 12-unit curve as the flap, on the 300 by 200 drawing. */
 const ROUNDED = "rounded-[4%/6%]";
 const FLAP = "M12 0H288A12 12 0 0 1 296.100 3.200L158 116Q150 122 142 116L3.900 3.200A12 12 0 0 1 12 0Z";
@@ -36,6 +39,7 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
   const root = useRef<HTMLElement>(null);
   const envelope = useRef<HTMLDivElement>(null);
   const letter = useRef<HTMLDivElement>(null);
+  const glide = useGlide();
 
   useGSAP(
     () => {
@@ -78,11 +82,24 @@ export function EnvelopeHero({ names, tagline, letter: contents }: Props) {
           type: "words,chars",
           charsClass: "letter-char",
         });
-        openOnScroll(root.current!, envelope.current!, letter.current!);
+        const opening = openOnScroll(root.current!, envelope.current!, letter.current!);
+        const layers = letter.current!.parentElement!;
+        const finishOpening = ({ target }: MouseEvent) => {
+          // The layers fill the screen, so a click on them and nothing else missed the envelope.
+          if (target === layers || (target as Element).closest("a")) return;
+          const top = opening.scrollTrigger!.labelToScroll(FULLY_OPEN);
+          const left = (top - window.scrollY) / (top - opening.scrollTrigger!.start);
+          // Nearly open doesn't take as long, but never snaps.
+          if (left > 0) glide(top, 0.6 + 2.4 * left);
+        };
+        layers.addEventListener("click", finishOpening);
         // Tucks the letter in now. ScrollTrigger would otherwise wait, which shows after unlocking.
         ScrollTrigger.refresh();
         gsap.set(letter.current, { visibility: "visible" });
-        return () => split.revert();
+        return () => {
+          layers.removeEventListener("click", finishOpening);
+          split.revert();
+        };
       });
     },
     { scope: root, dependencies: [locked], revertOnUpdate: true },
@@ -354,7 +371,9 @@ function openOnScroll(
     ".envelope-part:not(.scroll-hint)",
     root,
   );
-  gsap
+  // A click finishes opening it.
+  gsap.set([...parts, letter], { cursor: "pointer" });
+  return gsap
     .timeline({
       defaults: { ease: "none" },
       scrollTrigger: {
@@ -397,6 +416,8 @@ function openOnScroll(
       { scale: 0, rotation: 20, duration: 0.5, ease: "back.out(2.5)" },
       2.7,
     )
+    .set(letter, { cursor: "auto" }, ">")
+    .addLabel(FULLY_OPEN)
     // Hold on the open letter for a moment before the page moves on.
     .to({}, { duration: 1 });
 }
