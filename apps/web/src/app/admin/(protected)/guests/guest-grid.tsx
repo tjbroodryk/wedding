@@ -16,12 +16,14 @@ import {
   Fragment,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useTransition,
 } from "react";
 import { DIETARY_LABELS, DIETARY_NEEDS } from "@/dietary";
-import { formatLinks, parseLinks } from "@/guest-links";
+import { formatLinks, type GuestLinks, parseLinks } from "@/guest-links";
+import { matchesName } from "@/name-search";
 import type { GuestRow } from "@/server/guest-table";
 import { removeGuest, saveGuests } from "../actions";
 import { GuestPhoto } from "./guest-photo";
@@ -62,21 +64,13 @@ const columns: Column[] = [
   },
   column("nickname", "Nickname", { editable: true, width: 140 }),
   column("responded", "Responded", { type: "boolean", width: 130 }),
-  column("linked", "Can RSVP for", {
+  column("linked", "Linked to", {
     width: 280,
     // It holds guests' ids, which mean nothing in a sort or a filter.
     sortable: false,
     filterable: false,
     renderCell: ({ row }) => <LinkedGuests row={row} />,
   }),
-  {
-    id: "linkedBy",
-    header: "Linked by",
-    type: "text",
-    width: 180,
-    getValue: (row) => row.linkedBy.map(({ name }) => name).join(", "),
-    renderCell: ({ row }) => <RowLinks to={row.linkedBy} />,
-  },
   column("reply", "Reply", {
     type: "category",
     editable: true,
@@ -133,7 +127,7 @@ type Links = {
   /** The rows as last saved. */
   saved: GuestRow[];
   goTo: (rowId: string) => void;
-  /** Opens the search for people this guest can RSVP for. */
+  /** Opens the search for people to link this guest to. */
   editLinks: (row: GuestRow) => void;
 };
 const LinksContext = createContext<Links>({
@@ -143,10 +137,11 @@ const LinksContext = createContext<Links>({
   setError: () => {},
 });
 
-/** The people a guest can RSVP for, and a button to change them. */
+/** The people a guest is linked to, and a button to change them. */
 function LinkedGuests({ row }: { row: GuestRow }) {
   const { saved, editLinks } = useContext(LinksContext);
-  if (row.linked === null) return "";
+  if (row.linked === null)
+    return row.broughtBy && <RowLinks to={[row.broughtBy]} />;
   const { guestIds, plusOne } = parseLinks(row.linked);
   const linked = saved
     .filter((guest) => isListed(guest) && guestIds.includes(guestIdOf(guest)))
@@ -179,7 +174,7 @@ function LinkedGuests({ row }: { row: GuestRow }) {
 }
 
 /** Names that jump to those people's rows. */
-function RowLinks({ to }: { to: GuestRow["linkedBy"] }) {
+function RowLinks({ to }: { to: { rowId: string; name: string }[] }) {
   const { goTo } = useContext(LinksContext);
   return to.map(({ rowId, name }, index) => (
     <Fragment key={rowId}>
@@ -275,6 +270,8 @@ function createGrid(
     controller,
     /** The grid only marks an edited cell, so this puts the new value in it. */
     show(rowId: DataGridCellEdit["rowId"], columnId: string, value: unknown) {
+      // The search can hide a row that has unsaved edits.
+      if (!rows.some((row) => row.id === rowId)) return;
       // Both copies: the one on screen, and the one that sorting and filtering start from.
       rows = rows.map((row) =>
         row.id === rowId ? { ...row, [columnId]: value } : row,
@@ -297,8 +294,20 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
   const [grid, setGrid] = useState<ReturnType<typeof createGrid> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [linking, setLinking] = useState<GuestRow | null>(null);
+  const [search, setSearch] = useState("");
+  const found = useMemo(
+    () => rows.filter((row) => matchesName(row, search)),
+    [rows, search],
+  );
+  /** A row to go to once the grid has everybody in it again. */
+  const goToNext = useRef<string>(null);
 
   function goTo(rowId: string) {
+    if (!found.some((row) => row.id === rowId)) {
+      goToNext.current = rowId;
+      setSearch("");
+      return;
+    }
     const index = () =>
       grid?.controller.rowSource.rows
         .snapshot()
@@ -318,10 +327,18 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
     });
   }
 
-  // Saving, adding or removing sends new rows. The old grid stays up until the new one has loaded,
+  useEffect(() => {
+    const rowId = goToNext.current;
+    goToNext.current = null;
+    if (rowId) goTo(rowId);
+    // Only a new grid can have brought the row back.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [grid]);
+
+  // Saving, adding, removing or searching changes the rows. The old grid stays up until the new one has loaded,
   // so nothing flickers.
   useEffect(() => {
-    const next = createGrid(rows, viewModel);
+    const next = createGrid(found, viewModel);
     // Carry over unsaved edits, except to people who have just been removed.
     const ids = new Set(rows.map(getRowId));
     const pending = Object.entries(viewModel.pendingEdits.snapshot());
@@ -339,7 +356,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
       unsubscribe();
       next.controller.dispose();
     };
-  }, [rows, viewModel]);
+  }, [rows, found, viewModel]);
 
   /** The dropdown or button in the cell that the arrow keys are on. */
   const focusedControl = () =>
@@ -375,6 +392,31 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
     trackEdit({ rowId, columnId, value });
   }
 
+  /** Links work both ways, so this changes everyone who was added or taken away too. */
+  function editLinks(guest: GuestRow, links: GuestLinks) {
+    const guestId = guestIdOf(guest);
+    const pending = viewModel.pendingEdits.snapshot();
+    for (const other of rows) {
+      const otherId = guestIdOf(other);
+      if (!isListed(other) || otherId === guestId) continue;
+      const unsaved = pending[dataGridEditKey(other.id, "linked")];
+      const theirs = parseLinks(
+        String((unsaved ?? { value: other.linked }).value ?? ""),
+      );
+      const isLinked = links.guestIds.includes(otherId);
+      if (theirs.guestIds.includes(guestId) === isLinked) continue;
+      const guestIds = isLinked
+        ? [...theirs.guestIds, guestId]
+        : theirs.guestIds.filter((id) => id !== guestId);
+      edit({
+        rowId: other.id,
+        columnId: "linked",
+        value: formatLinks({ ...theirs, guestIds }),
+      });
+    }
+    edit({ rowId: guest.id, columnId: "linked", value: formatLinks(links) });
+  }
+
   async function save(edits: DataGridCellEdit[]) {
     setError(null);
     const result = await saveGuests(
@@ -394,6 +436,24 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
 
   return (
     <>
+      <div className="mb-3 flex flex-wrap items-end gap-x-4 gap-y-2">
+        <label className="grid w-72 max-w-full gap-1 text-sm font-medium">
+          Search by name or nickname
+          <input
+            type="search"
+            autoComplete="off"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="field w-full"
+          />
+        </label>
+        <p role="status" className="py-2">
+          {search.trim() &&
+            (found.length === 0
+              ? "Nobody matches"
+              : `Showing ${found.length} of ${rows.length}`)}
+        </p>
+      </div>
       {error && (
         <p role="alert" className="mb-3 text-burgundy">
           {error}
@@ -447,13 +507,7 @@ export function GuestGrid({ rows }: { rows: GuestRow[] }) {
           choices={rows
             .filter((guest) => isListed(guest) && guest.id !== linking.id)
             .map((guest) => ({ ...guest, guestId: guestIdOf(guest) }))}
-          onSave={(links) =>
-            edit({
-              rowId: linking.id,
-              columnId: "linked",
-              value: formatLinks(links),
-            })
-          }
+          onSave={(links) => editLinks(linking, links)}
           onClose={() => setLinking(null)}
         />
       )}

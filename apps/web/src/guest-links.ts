@@ -1,4 +1,4 @@
-/** Who a guest can RSVP for. */
+/** Who a guest is linked to, and so can RSVP for. */
 export type GuestLinks = {
   /** Other people on the guest list. */
   guestIds: string[];

@@ -41,14 +41,13 @@ export const guests = pgTable("guests", {
   updatedAt: updatedAt(),
 });
 
-/** Lets one guest answer the RSVP for another. It only works one way unless there's a row for each. */
+/** Lets two guests answer the RSVP for each other. One row is enough, whichever way round it is. */
 export const guestLinks = pgTable(
   "guest_links",
   {
     guestId: uuid("guest_id")
       .notNull()
       .references(() => guests.id, { onDelete: "cascade" }),
-    /** Who they can answer for. */
     linkedId: uuid("linked_id")
       .notNull()
       .references(() => guests.id, { onDelete: "cascade" }),

@@ -146,7 +146,19 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
     };
     // They may have answered for themselves, so don't claim an answer that hasn't changed.
     if (latest && sameAnswer(latest, reply)) continue;
-    replies.push({ guestId: other.id, sentBy: guest.id, ...reply });
+    replies.push({
+      guestId: other.id,
+      sentBy: guest.id,
+      ...reply,
+      // This form doesn't ask about a +1 they named themselves, so that stays as it was.
+      ...(reply.attending &&
+        latest && {
+          partnerName: latest.partnerName,
+          partnerPhone: latest.partnerPhone,
+          partnerDietaryNeeds: latest.partnerDietaryNeeds,
+          partnerDietary: latest.partnerDietary,
+        }),
+    });
   }
 
   await db.insert(rsvps).values(replies);

@@ -8,6 +8,7 @@ import {
   guests,
   inArray,
   ne,
+  or,
   placeSettings,
   rsvps,
 } from "@wedding/db";
@@ -35,12 +36,12 @@ export type GuestRow = {
   main: string | null;
   dessert: string | null;
   notes: string | null;
-  /** Who they can RSVP for, from `formatLinks`. Null for a +1 who isn't on the guest list. */
+  /** Who they're linked to, from `formatLinks`. Null for a +1 who isn't on the guest list. */
   linked: string | null;
   /** The name they gave for a +1 who isn't on the guest list. */
   unlistedName: string | null;
-  /** Everyone who can RSVP for them. */
-  linkedBy: { rowId: string; name: string }[];
+  /** The guest bringing them, for a +1 who isn't on the guest list. */
+  broughtBy: { rowId: string; name: string } | null;
   /** Set when somebody else sent this person's latest answer. */
   answeredBy: string | null;
   repliedAt: string | null;
@@ -75,8 +76,14 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
   ]);
   const historyOf = Map.groupBy(replies, (rsvp) => rsvp.guestId);
   const nameOf = new Map(guestList.map((guest) => [guest.id, guest.name]));
-  const linksFrom = Map.groupBy(links, (link) => link.guestId);
-  const linksTo = Map.groupBy(links, (link) => link.linkedId);
+  const linksOf = Map.groupBy(
+    // Each link belongs to both people.
+    links.flatMap(({ guestId, linkedId }) => [
+      { guestId, linkedId },
+      { guestId: linkedId, linkedId: guestId },
+    ]),
+    (link) => link.guestId,
+  );
   const settingFor = new Map(
     settings.map((setting) => [
       rowIdOf(setting.guestId, setting.partnerName),
@@ -115,14 +122,13 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       dietary: latest?.dietary ?? null,
       ...settingsFor(id),
       linked: formatLinks({
-        guestIds: (linksFrom.get(guest.id) ?? []).map((link) => link.linkedId),
+        guestIds: [
+          ...new Set(linksOf.get(guest.id)?.map((link) => link.linkedId)),
+        ],
         plusOne: guest.canBringPlusOne,
       }),
       unlistedName: partnerName ?? null,
-      linkedBy: (linksTo.get(guest.id) ?? []).map(({ guestId }) => ({
-        rowId: rowIdOf(guestId),
-        name: nameOf.get(guestId) ?? "",
-      })),
+      broughtBy: null,
       answeredBy: sender ?? null,
       repliedAt: latest?.createdAt.toISOString() ?? null,
       change:
@@ -145,7 +151,7 @@ export async function loadGuestRows(): Promise<GuestRow[]> {
       ...settingsFor(partnerId),
       linked: null,
       unlistedName: null,
-      linkedBy: [{ rowId: id, name: guest.name }],
+      broughtBy: { rowId: id, name: guest.name },
       answeredBy: sender ?? guest.name,
       change: null,
       phone: latest.partnerPhone,
@@ -413,7 +419,11 @@ async function saveLinks(
     .update(guests)
     .set({ canBringPlusOne: plusOne })
     .where(eq(guests.id, guestId));
-  await tx.delete(guestLinks).where(eq(guestLinks.guestId, guestId));
+  await tx
+    .delete(guestLinks)
+    .where(
+      or(eq(guestLinks.guestId, guestId), eq(guestLinks.linkedId, guestId)),
+    );
   if (guestIds.length === 0) return;
   // Locked so that nobody can be removed before they're linked.
   const others = await tx

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { GuestLinks } from "@/guest-links";
+import { matchesName } from "@/name-search";
 
 export type LinkChoice = {
   guestId: string;
@@ -11,7 +12,7 @@ export type LinkChoice = {
 };
 
 type Props = {
-  /** Who will be able to RSVP for the people picked. */
+  /** Who the people picked will be linked to. */
   name: string;
   links: GuestLinks;
   choices: LinkChoice[];
@@ -19,7 +20,7 @@ type Props = {
   onClose: () => void;
 };
 
-/** Searches the guest list for people a guest can RSVP for. Open for as long as it's rendered. */
+/** Searches the guest list for people to link a guest to. Open for as long as it's rendered. */
 export function LinkGuests({ name, links, choices, onSave, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const [search, setSearch] = useState("");
@@ -60,7 +61,7 @@ export function LinkGuests({ name, links, choices, onSave, onClose }: Props) {
       >
         <div>
           <p className="text-xl font-bold">Link guests to {name}</p>
-          <p>{name} can RSVP for everyone ticked here.</p>
+          <p>{name} and anyone ticked here can RSVP for each other.</p>
         </div>
         <label className="grid gap-1 text-sm font-medium">
           Search by name or mobile
@@ -129,14 +130,9 @@ export function LinkGuests({ name, links, choices, onSave, onClose }: Props) {
   );
 }
 
-function isMatch({ name, nickname, phone }: LinkChoice, search: string): boolean {
-  const words = simplify(search).split(/\s+/).filter(Boolean);
-  const names = simplify(`${name} ${nickname ?? ""}`);
-  if (words.every((word) => names.includes(word))) return true;
+function isMatch(choice: LinkChoice, search: string): boolean {
+  if (matchesName(choice, search)) return true;
   // Numbers are saved as +44, but people type them starting with 0.
   const digits = search.replace(/\D/g, "").replace(/^0+/, "");
-  return digits.length >= 3 && !/\p{L}/u.test(search) && (phone ?? "").includes(digits);
+  return digits.length >= 3 && !/\p{L}/u.test(search) && (choice.phone ?? "").includes(digits);
 }
-
-/** Lets "Zoe" find "Zoë". */
-const simplify = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();

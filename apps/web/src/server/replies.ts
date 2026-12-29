@@ -1,4 +1,4 @@
-import { db, desc, eq, guestLinks, guests, rsvps } from "@wedding/db";
+import { and, db, desc, eq, guestLinks, guests, ne, or, rsvps } from "@wedding/db";
 import { replyNotes } from "@/content";
 import { displayName, type Guest } from "./guest-session";
 
@@ -25,13 +25,19 @@ export type GuestReply = {
   complete: boolean;
 };
 
-/** Everyone on the guest list who this guest can answer for. */
+/** Everyone on the guest list who this guest can answer for. Links work both ways. */
 export async function linkedGuests(guest: Guest): Promise<Guest[]> {
   const rows = await db
-    .select({ linked: guests })
+    // Two people can have a row each way.
+    .selectDistinct({ linked: guests })
     .from(guestLinks)
-    .innerJoin(guests, eq(guests.id, guestLinks.linkedId))
-    .where(eq(guestLinks.guestId, guest.id))
+    .innerJoin(guests, or(eq(guests.id, guestLinks.linkedId), eq(guests.id, guestLinks.guestId)))
+    .where(
+      and(
+        or(eq(guestLinks.guestId, guest.id), eq(guestLinks.linkedId, guest.id)),
+        ne(guests.id, guest.id),
+      ),
+    )
     .orderBy(guests.name);
   return rows.map(({ linked }) => linked);
 }
