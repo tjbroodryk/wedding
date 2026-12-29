@@ -1,7 +1,7 @@
 "use server";
 
-import { db, eq, guests, rsvps } from "@wedding/db";
-import { normalizePhone } from "@wedding/sms";
+import { db, guests, inArray, rsvps } from "@wedding/db";
+import { normalizePhone, possiblePhones } from "@wedding/sms";
 import { z } from "zod";
 import { DIETARY_NEEDS } from "@/dietary";
 import { currentGuest, displayName, forgetGuest, rememberGuest } from "@/server/guest-session";
@@ -12,9 +12,21 @@ export type EntryState = { error: string | null; phone: string };
 /** Lets a guest in by their mobile number. Setting the cookie makes Next send the full page back. */
 export async function enter(_previous: EntryState, form: FormData): Promise<EntryState> {
   const typed = String(form.get("phone") ?? "");
-  const phone = normalizePhone(typed);
-  if (!phone) return { error: "That mobile number doesn't look right", phone: typed };
-  const [guest] = await db.select({ id: guests.id }).from(guests).where(eq(guests.phone, phone));
+  const phones = possiblePhones(typed);
+  if (phones.length === 0) {
+    return { error: "That mobile number doesn't look right", phone: typed };
+  }
+  const matches = await db
+    .select({ id: guests.id, phone: guests.phone })
+    .from(guests)
+    .where(inArray(guests.phone, phones));
+  const likeliest = normalizePhone(typed);
+  const guest =
+    matches.find((match) => match.phone === likeliest) ??
+    (matches.length === 1 ? matches[0] : undefined);
+  if (!guest && matches.length > 1) {
+    return { error: "Please add your country code, such as +61 for Australia", phone: typed };
+  }
   if (!guest) {
     return {
       error:
@@ -87,8 +99,13 @@ export async function sendRsvp(_previous: RsvpState, form: FormData): Promise<Rs
     partnerPhone =
       form.has("partnerPhoneKeep") && samePartner
         ? (before?.partnerPhone ?? null)
-        : normalizePhone(String(form.get("partnerPhone") ?? ""));
-    if (!partnerPhone) return { error: `${partnerName}'s mobile number doesn't look right` };
+        : // Their +1 is probably from the same country.
+          normalizePhone(String(form.get("partnerPhone") ?? ""), guest.phone);
+    if (!partnerPhone) {
+      return {
+        error: `${partnerName}'s mobile number doesn't look right. If it's from another country, start it with the country code, such as +61.`,
+      };
+    }
     if (partnerPhone === guest.phone) {
       return { error: `That's your own number. We need ${partnerName}'s` };
     }

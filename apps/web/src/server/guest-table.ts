@@ -181,7 +181,7 @@ export const phoneInput = z
     if (phone) return phone;
     ctx.addIssue({
       code: "custom",
-      message: `${value.trim()} doesn't look like a phone number`,
+      message: `${value.trim()} isn't a UK number. For other countries, start with the code, such as +61 412 345 678 for Australia.`,
     });
     return z.NEVER;
   });

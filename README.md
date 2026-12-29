@@ -61,7 +61,8 @@ Each broadcast is saved with one row per guest before anything is sent. If the s
 midway, open the broadcast in the admin portal and press **Resume sending**. Nobody gets it twice.
 Guests who reply STOP are marked as opted out and left out of later messages.
 
-Numbers without a country code are read as UK ones. Change that in `packages/sms/src/phone.ts`.
+Numbers from any country work. In the admin portal, one without a country code is read as a UK one. Change that in
+`packages/sms/src/phone.ts`. Guests can open the site by typing theirs with or without the code.
 
 ## Animation
 
